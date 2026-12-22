@@ -27,15 +27,16 @@ afterAll(async () => {
 });
 
 let client = 1;
+const address = () => `10.0.${++client >> 8}.${client & 255}`;
 const post = async <T,>(path: string, body?: unknown) => {
-  const headers = { 'content-type': 'application/json', 'x-forwarded-for': `10.0.0.${client++}` };
+  const headers = { 'content-type': 'application/json', 'x-forwarded-for': address() };
   const res = await fetch(base + path, { method: 'POST', headers, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, body: (await res.json()) as T };
 };
 
 function open(auth: Record<string, string>): Promise<Client> {
   return new Promise((resolve, reject) => {
-    const s: Client = connect(base, { transports: ['websocket'], auth, reconnection: false });
+    const s: Client = connect(base, { transports: ['websocket'], auth, reconnection: false, extraHeaders: { 'x-forwarded-for': address() } });
     sockets.push(s);
     s.on('connect', () => resolve(s));
     s.on('connect_error', reject);
@@ -78,10 +79,10 @@ describe('rooms', () => {
     expect(view.vip).toBe(join.body.playerId);
   });
 
-  it('turns away a fifth player and an unknown code', async () => {
+  it('turns away a ninth player and an unknown code', async () => {
     const { code } = await room();
-    for (const name of ['A', 'B', 'C', 'D']) expect((await post(`/api/rooms/${code}/join`, { name })).status).toBe(200);
-    expect((await post(`/api/rooms/${code}/join`, { name: 'E' })).status).toBe(409);
+    for (const name of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) expect((await post(`/api/rooms/${code}/join`, { name })).status).toBe(200);
+    expect((await post(`/api/rooms/${code}/join`, { name: 'I' })).status).toBe(409);
     expect((await post('/api/rooms/ZZZZ/join', { name: 'E' })).status).toBe(404);
   });
 
@@ -246,7 +247,7 @@ describe('play', () => {
     const phone = await open({ role: 'player', code, token: join.body.token });
     const seen: string[] = [];
     phone.on('status', (s) => seen.push(s.phase));
-    const standing = { id: 'cpu:0', name: 'Abcdefghijkl', character: 'zip', cpu: true, place: 1, time: 95_123.456, bestLap: 31_234.567, points: 15, total: 45 };
+    const standing = { id: 'cpu:0', name: 'Abcdefghijkl', character: 'zip', cpu: true, slot: -1, place: 1, time: 95_123.456, bestLap: 31_234.567, points: 15, total: 45 };
     tv.emit('tv:status', { ...IDLE_STATUS, phase: 'boom' } as never);
     tv.emit('tv:status', { ...IDLE_STATUS, phase: 'results', standings: Array(9).fill(standing) });
     tv.emit('tv:status', { ...IDLE_STATUS, phase: 'results', track: 'x'.repeat(40) });
@@ -266,11 +267,11 @@ describe('play', () => {
     await gone;
   });
 
-  it('relays four giants’ dashboards in one message, well inside the size limit', async () => {
+  it('relays eight giants’ dashboards in one message, well inside the size limit', async () => {
     const { code, tv } = await room();
     const ids: string[] = [];
     const phones: Client[] = [];
-    for (const name of ['A', 'B', 'C', 'D']) {
+    for (const name of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) {
       const j = await post<{ token: string; playerId: string }>(`/api/rooms/${code}/join`, { name });
       ids.push(j.body.playerId);
       phones.push(await open({ role: 'player', code, token: j.body.token }));
@@ -281,7 +282,7 @@ describe('play', () => {
       giant: { charge: 2.345678, targets: Array(8).fill(target), endsIn: 12 },
     } as const;
     const huds = Object.fromEntries(ids.map((id) => [id, hud]));
-    expect(JSON.stringify(huds).length).toBeLessThan(8 * 1024);
+    expect(JSON.stringify(huds).length).toBeLessThan(12 * 1024);
     const got = Promise.all(phones.map((p) => next(p, 'hud')));
     tv.emit('tv:hud', { ...huds, [ids[0]]: { ...hud, item: 'laser' } } as never);
     tv.emit('tv:hud', huds);
@@ -304,12 +305,120 @@ describe('play', () => {
     const { tv } = await room();
     const add = () => new Promise<{ ok: boolean; data?: { id: string } }>((resolve) => tv.emit('tv:addLocal', resolve));
     const added = [];
-    for (let i = 0; i < 4; i++) added.push((await add()).data!.id);
+    for (let i = 0; i < 8; i++) added.push((await add()).data!.id);
     expect((await add()).ok).toBe(false);
     tv.emit('tv:kick', added[1]);
-    const seen = next(tv, 'room', (r) => r.players.some((p) => p.name === 'Keys 5'));
+    const seen = next(tv, 'room', (r) => r.players.some((p) => p.name === 'Keys 9'));
     expect((await add()).ok).toBe(true);
     await seen;
+  });
+});
+
+describe('seats', () => {
+  const party = async (n: number) => {
+    const r = await room();
+    const players: { id: string; phone: Client }[] = [];
+    for (let i = 0; i < n; i++) {
+      const j = await post<{ token: string; playerId: string }>(`/api/rooms/${r.code}/join`, { name: `P${i}` });
+      players.push({ id: j.body.playerId, phone: await open({ role: 'player', code: r.code, token: j.body.token }) });
+    }
+    const view = () => app.rooms.get(r.code)!.view();
+    const racing = () => view().players.filter((p) => p.slot < 4);
+    /** The TV running one race of a cup (or a single race) to its results. */
+    const race = async (raceIndex = 0, raceCount = 1) => {
+      const racers = racing().map((p) => p.id);
+      for (const phase of ['intro', 'race', 'results'] as const) r.tv.emit('tv:status', { ...IDLE_STATUS, phase, track: 'bath', racers, raceIndex, raceCount });
+      await heard();
+      return racers;
+    };
+    /** Everything the TV has sent so far has been dealt with. */
+    const heard = () => new Promise((resolve) => r.tv.emit('tv:report', {} as never, resolve));
+    /** As if player i's phone had dropped over a minute ago. */
+    const longGone = (i: number) => {
+      const seats = (app.rooms.get(r.code) as unknown as { seats: Map<string, { goneAt: number }> }).seats;
+      seats.get(players[i].id)!.goneAt -= 61_000;
+    };
+    return { ...r, players, view, racing, race, longGone };
+  };
+  const join = (code: string, name = 'New') => post<{ playerId: string }>(`/api/rooms/${code}/join`, { name });
+
+  it('gives a full room’s newcomer the seat of a phone gone for a minute, in the lobby only', async () => {
+    const p = await party(8);
+    p.players[5].phone.disconnect();
+    p.players[2].phone.disconnect();
+    await expect.poll(() => p.view().players.filter((x) => x.connected).length).toBe(6);
+    expect((await join(p.code)).status).toBe(409);
+    p.longGone(5);
+    p.longGone(2);
+    p.tv.emit('tv:status', { ...IDLE_STATUS, phase: 'race', track: 'bath' });
+    await expect.poll(() => app.rooms.get(p.code)!.summary().phase).toBe('race');
+    expect((await join(p.code)).status).toBe(409);
+    p.tv.emit('tv:status', IDLE_STATUS);
+    await expect.poll(() => app.rooms.get(p.code)!.summary().phase).toBe('lobby');
+    expect((await join(p.code)).status).toBe(200);
+    expect(p.view().players).toHaveLength(8);
+    expect(new Set(p.view().players.map((x) => x.slot)).size).toBe(8);
+  });
+
+  it('puts the fifth on the bench, and calls them up when a racer leaves or has been away a minute', async () => {
+    const p = await party(6);
+    const slot = (i: number) => p.view().players.find((x) => x.id === p.players[i].id)?.slot;
+    expect([0, 1, 2, 3, 4, 5].map(slot)).toEqual([0, 1, 2, 3, 4, 5]);
+    p.players[1].phone.emit('p:leave');
+    await expect.poll(() => slot(4)).toBe(1);
+    expect(slot(5)).toBe(4);
+    p.players[2].phone.disconnect();
+    await expect.poll(() => p.view().players.find((x) => x.id === p.players[2].id)!.connected).toBe(false);
+    expect(slot(2)).toBe(2);
+    p.longGone(2);
+    p.tv.emit('tv:status', IDLE_STATUS);
+    await expect.poll(() => slot(5)).toBe(2);
+    expect(slot(2)).toBe(4);
+  });
+
+  it('rotates between races so that everyone races as often, and keeps the line-up for a whole cup', async () => {
+    const p = await party(6);
+    const count = new Map<string, number>();
+    let last: string[] = p.view().players.map((x) => x.id);
+    for (let i = 0; i < 12; i++) {
+      const racers = await p.race();
+      expect(racers).toHaveLength(4);
+      // Nobody waits twice running.
+      for (const x of p.players) if (!last.includes(x.id)) expect(racers).toContain(x.id);
+      for (const id of racers) count.set(id, (count.get(id) ?? 0) + 1);
+      last = racers;
+      // The records arriving send the results again: that is not another race.
+      p.tv.emit('tv:status', { ...IDLE_STATUS, phase: 'results', track: 'bath', racers, raceCount: 1 });
+    }
+    expect([...count.values()]).toEqual([8, 8, 8, 8, 8, 8]);
+
+    const cup = await p.race(0, 3);
+    expect(p.racing().map((x) => x.id)).toEqual(cup);
+    await p.race(1, 3);
+    expect(p.racing().map((x) => x.id)).toEqual(cup);
+    await p.race(2, 3);
+    const waiting = p.players.filter((x) => !cup.includes(x.id)).map((x) => x.id);
+    expect(p.racing().map((x) => x.id)).toEqual(expect.arrayContaining(waiting));
+  });
+
+  it('keeps everyone in their own seat when there is no bench', async () => {
+    const p = await party(3);
+    const before = p.view().players.map((x) => [x.id, x.slot]);
+    await p.race();
+    expect(p.view().players.map((x) => [x.id, x.slot])).toEqual(before);
+  });
+
+  it('lets the host’s phone remove a player at any time, and nobody else’s', async () => {
+    const p = await party(3);
+    await p.race(0, 3);
+    p.players[1].phone.emit('p:kick', p.players[2].id);
+    p.players[0].phone.emit('p:kick', 7 as never);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(p.view().players).toHaveLength(3);
+    const bye = next(p.players[2].phone, 'bye');
+    p.players[0].phone.emit('p:kick', p.players[2].id);
+    expect((await bye)[0]).toBe('kicked');
+    expect(p.view().players.map((x) => x.id)).toEqual([p.players[0].id, p.players[1].id]);
   });
 });
 

@@ -8,7 +8,7 @@
  * anything reads them.
  */
 import { z } from 'zod';
-import { BODIES, CHARACTERS, CUPS, ITEMS, MAX_PLAYERS, MAX_RACERS, TRACKS } from './roster';
+import { BODIES, CHARACTERS, CUPS, ITEMS, MAX_PLAYERS, MAX_RACERS, MAX_ROOM_PLAYERS, TRACKS } from './roster';
 
 export const ROOM_CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 export const ROOM_CODE_LENGTH = 4;
@@ -71,7 +71,10 @@ export const DEFAULT_SETTINGS: RoomSettings = {
 export interface PlayerInfo {
   id: string;
   name: string;
-  /** 0-3: their screen quarter, colour ring and controller label. */
+  /**
+   * 0-3: has a kart in the next race, and this is their screen quarter, colour ring and controller label.
+   * 4-7: on the bench for it. The server deals these out (`Room.arrange`).
+   */
   slot: number;
   character: string;
   body: string;
@@ -101,6 +104,8 @@ export interface Standing {
   name: string;
   character: string;
   cpu: boolean;
+  /** The player slot they raced in, or -1 for a computer. The room's own may have moved on to the next race. */
+  slot: number;
   place: number;
   /** Race time in ms, or null if they had not finished when the race ended. */
   time: number | null;
@@ -305,7 +310,7 @@ export const GameStatusSchema: z.ZodType<GameStatus> = z.object({
   raceCount: z.number(),
   standings: z
     .array(z.object({
-      id: label, name: label, character: label, cpu: z.boolean(), place: z.number(), time: timeOrNull, bestLap: timeOrNull, points: z.number(), total: z.number(),
+      id: label, name: label, character: label, cpu: z.boolean(), slot: z.number(), place: z.number(), time: timeOrNull, bestLap: timeOrNull, points: z.number(), total: z.number(),
     }))
     .max(MAX_RACERS),
   records: z.array(z.object({ kind: z.enum(['lap', 'race']), track: label, name: label, time: z.number() })).max(MAX_RACERS),
@@ -330,7 +335,7 @@ const HudSchema: z.ZodType<Hud> = z.object({
     .optional(),
 });
 /** Dashboards by player id, one message for every phone. */
-export const HudsSchema = z.record(label, HudSchema).refine((h) => Object.keys(h).length <= MAX_PLAYERS, 'too many dashboards');
+export const HudsSchema = z.record(label, HudSchema).refine((h) => Object.keys(h).length <= MAX_ROOM_PLAYERS, 'too many dashboards');
 
 // ---------------------------------------------------------------- handshakes and events
 
@@ -387,6 +392,8 @@ export interface ClientToServerEvents {
   'p:settings': (patch: RoomSettingsPatch) => void;
   'p:command': (cmd: MenuCommand, when?: CommandWhen) => void;
   'p:rename': (name: string) => void;
+  /** The host only: take a player out of the room. */
+  'p:kick': (pid: string) => void;
   'p:giant': (move: GiantMove) => void;
   'p:leave': () => void;
 }
@@ -401,5 +408,6 @@ export interface JoinResponse {
   playerId: string;
 }
 
-export const PLAYER_COLORS = ['#ff4d6d', '#3d9bff', '#ffc233', '#3ddc84'] as const;
-export const PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4'] as const;
+/** By player slot: the four racers, then the bench (the sleeve of a bench player's giant hand). */
+export const PLAYER_COLORS = ['#ff4d6d', '#3d9bff', '#ffc233', '#3ddc84', '#b78bff', '#ff9248', '#4fd8e8', '#ff8fc7'] as const;
+export const PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4', 'Bench', 'Bench', 'Bench', 'Bench'] as const;

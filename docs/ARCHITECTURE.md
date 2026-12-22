@@ -30,6 +30,35 @@ a button bitmask and an item-press counter 30 times a second (and on every
 change). An item press is any increase of the counter, so a dropped packet can
 never eat one.
 
+## Seats and the bench
+
+A room holds eight players; four have a kart. A player's `slot` says which: 0 to
+3 race next (and it is their screen quarter, colour and P-number), 4 to 7 are on
+the bench. That one number is all there is: the server deals slots out in
+`Room.arrange`, everybody gets them in the room view, and so every phone and the
+TV can show who races next. The director gives karts to slots 0 to 3 and nobody
+else; the bench play as giants.
+
+- **Turns.** When a cup or a single race reaches its results, the players who
+  waited longest take the first seats, and of those who have just raced, the ones
+  with fewest races stay. The bench is never more than four, so nobody sits out
+  twice running. A newcomer starts level with whoever has raced least. Within a
+  cup nobody is rotated out, so its points mean something.
+- **Empty seats.** Joining takes a free race seat, or else the bench. If a racer
+  leaves, the first on the bench gets their seat from the next race, mid-cup too
+  (on no points).
+- **Phones that have gone.** A phone keeps its seat when it drops. After a minute
+  away, in the lobby, it gives a race seat up to someone on the bench, and in a
+  full room its place to a newcomer.
+- **Leaving.** A player can leave at any time, and the host's phone (or the TV's
+  lobby) can remove one. Their kart is driven home by a computer, which keeps the
+  character and the points for the rest of the cup under an id of its own.
+
+A phone that goes quiet mid-race (its heartbeat is 120 ms) goes neutral after half
+a second and is driven by a computer after three, until its next input. A race a
+computer drove any part of counts for cup points but not for the Hall of Fame,
+nor does a cup with such a race in it.
+
 ## The simulation (`packages/game`)
 
 - **Tracks** (`track/types.ts`, `tracks/*.ts`) are written as a closed loop of
@@ -148,7 +177,7 @@ a racer's dashboard carries `incoming` while something is falling for them.
 | Who | Proves it with | Can do |
 |---|---|---|
 | TV | A 256-bit key returned when the room is made, kept in that browser | Everything in its room |
-| Player | A token issued on joining, kept on that phone | Drive and pick for that one player; the host phone also changes settings and moves between races |
+| Player | A token issued on joining, kept on that phone | Drive and pick for that one player, and leave; the host phone also changes settings, moves between races and removes players |
 | Administrator | A session from signing in to `/settings` with the password (scrypt-hashed); the very first password needs the one-time setup code from the server log | Change settings, close rooms, edit the Hall of Fame |
 | Anyone | Nothing | Make a room, join one with its code, read the records |
 

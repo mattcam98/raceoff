@@ -1,8 +1,8 @@
 # RaceOff
 
 Tiny karts, giant kitchen. A party kart racer for the living room: the race
-runs on the TV, and up to four players drive with their phones. Computer
-racers fill the grid to eight. No app, no accounts: scan the QR code on the
+runs on the TV, and up to four players at a time drive with their phones, out of
+up to eight in the room. Computer racers fill the grid to eight. No app, no accounts: scan the QR code on the
 TV or type the four-letter room code.
 
 Six tracks across two cups, each a household surface at kart scale: a kitchen
@@ -26,7 +26,13 @@ press **Start a room**, then **Click for sound** and **Full screen** (or F).
 Players open the address shown in the lobby on their phones, or scan the QR
 code, pick a name, a character and a kart, and press **Ready**. The first
 player to join is the host: their phone also has the race settings and the
-**Start** button. The TV can do all of that with a mouse too.
+**Start** button, and can remove players. The TV can do all of that with a mouse
+too.
+
+With more than four players, four race and the rest wait on the bench, playing as
+[giants](#the-giants-hand) meanwhile. Everyone on the bench is in the next race or
+cup; every phone and the TV show who that is. A phone that drops out mid-race is
+driven by a computer until it is back (a race like that sets no records).
 
 Without Docker (Node 22 or later):
 

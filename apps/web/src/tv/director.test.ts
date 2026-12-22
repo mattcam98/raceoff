@@ -100,3 +100,65 @@ describe('menu taps', () => {
     expect(quick.phase).toBe('intro');
   });
 });
+
+describe('who has a kart', () => {
+  const four = () => [player('ann', 0), player('bob', 1), player('cat', 2), player('dan', 3)];
+  // Picked fields only: a failed assertion on a whole kart would print the whole track.
+  const racers = (s: ReturnType<typeof stage>) => s.director.currentRace!.karts.map(({ id, name, character, cpu }) => ({ id, name, character, cpu }));
+  const nextRace = (s: ReturnType<typeof stage>) => {
+    s.run(480, () => s.phase === 'results');
+    s.director.command('next');
+    s.director.command('next');
+    s.run(6, () => s.phase === 'race');
+  };
+
+  it('hands a leaver’s kart to a computer, for the rest of the race and of the cup, under ids of its own', () => {
+    const s = stage({ mode: 'gp', racers: 6 });
+    s.setRoom(four());
+    s.start();
+    s.run(5);
+    const bob = s.kart('bob');
+    s.setRoom(four().filter((p) => p.id !== 'bob'));
+    s.run(0.1);
+    // At once: there is no phone to wait for.
+    expect(s.away.get(bob.index)).toBe('COMPUTER DRIVING');
+    const character = bob.character;
+    nextRace(s);
+    expect(bob.finished).toBe(true);
+    const points = s.sent.status.filter((x) => x.phase === 'results')[0].standings.find((x) => x.id === 'bob')!.points;
+
+    expect(racers(s)).toHaveLength(6);
+    expect(new Set(racers(s).map((k) => k.id)).size).toBe(6);
+    expect(racers(s).filter((k) => !k.cpu).map((k) => k.id).sort()).toEqual(['ann', 'cat', 'dan']);
+    expect(racers(s).some((k) => k.name === 'BOB')).toBe(false);
+    expect(new Set(racers(s).map((k) => k.character)).size).toBe(6);
+    // The computer that has the kart keeps its points, so the cup still adds up.
+    s.run(480, () => s.phase === 'results');
+    const row = s.sent.status.at(-1)!.standings.find((x) => x.character === character)!;
+    expect(row).toMatchObject({ cpu: true, slot: -1, total: points + row.points });
+  });
+
+  it('leaves the bench without karts, as giants, and gives them one when the room says so', () => {
+    const s = stage({ giants: true, racers: 5 });
+    s.setRoom([...four(), player('eve', 4)]);
+    s.start();
+    expect(racers(s).filter((k) => !k.cpu).map((k) => k.id).sort()).toEqual(['ann', 'bob', 'cat', 'dan']);
+    s.run(5);
+    expect(s.sent.huds.eve.giant).toBeTruthy();
+    s.run(480, () => s.phase === 'results');
+    // The server has rotated: eve is in for ann, whose points are not carried into a different line-up.
+    s.setRoom([player('eve', 0), ...four().slice(1), player('ann', 4)]);
+    s.director.command('again');
+    expect(racers(s).filter((k) => !k.cpu).map((k) => k.id).sort()).toEqual(['bob', 'cat', 'dan', 'eve']);
+    expect(new Set(racers(s).map((k) => k.id)).size).toBe(5);
+    expect(s.sent.status.at(-1)!.racers.sort()).toEqual(['bob', 'cat', 'dan', 'eve']);
+  });
+
+  it('goes back to the lobby when the last player leaves', () => {
+    const s = stage();
+    s.setRoom([player('ann', 0)]);
+    s.start();
+    s.setRoom([]);
+    expect(s.phase).toBe('lobby');
+  });
+});

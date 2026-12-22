@@ -1,5 +1,5 @@
 import {
-  BODIES, CHARACTERS, CUPS, NAME_MAX, PLAYER_COLORS, PLAYER_LABELS, TRACKS, characterById, combinedStats, trackById,
+  BODIES, CHARACTERS, CUPS, MAX_PLAYERS, NAME_MAX, PLAYER_COLORS, PLAYER_LABELS, TRACKS, characterById, combinedStats, trackById,
   type GameStatus, type Hud, type PlayerInfo, type RoomSettings, type RoomView,
 } from '@raceoff/shared';
 import { useEffect, useMemo, useState } from 'react';
@@ -14,6 +14,7 @@ import { Face, Medal } from '../ui/Racer';
 import { Controller } from './Controller';
 import { GiantPanel } from './Giant';
 import { buzz } from './haptics';
+import { hasBench, LeaveButton, onBench, PauseSheet, People } from './People';
 import '../styles/phone.css';
 
 export function Phone({ code }: { code: string }) {
@@ -141,9 +142,9 @@ function Seated({ code, seat, onLost }: { code: string; seat: Seat; onLost: () =
 
   let body: React.ReactNode;
   if ((game.phase === 'intro' || game.phase === 'race') && !game.racers.includes(me.id)) {
-    body = <Waiting me={me} link={link} vip={vip} />;
+    body = <Waiting me={me} link={link} vip={vip} game={game} room={room} />;
   } else if (game.phase === 'intro' || game.phase === 'race') {
-    body = <Controller link={link} me={me} game={game} vip={vip} />;
+    body = <Controller link={link} me={me} game={game} vip={vip} room={room} />;
   } else if (game.phase === 'lobby') {
     body = <Pick link={link} me={me} room={room} vip={vip} />;
   } else {
@@ -158,9 +159,8 @@ function Seated({ code, seat, onLost }: { code: string; seat: Seat; onLost: () =
   );
 }
 
-/** Joined while a race was already running: you are in the next one. */
 /** Not in this race: the Giant's Hand when it is on, otherwise a wait for the next one. */
-function Waiting({ me, link, vip }: { me: PlayerInfo; link: PhoneLink; vip: boolean }) {
+function Waiting({ me, link, vip, game, room }: { me: PlayerInfo; link: PhoneLink; vip: boolean; game: GameStatus; room: RoomView }) {
   const [hud, setHud] = useState<Hud | null>(link.latestHud);
   useEffect(() => {
     link.onHud = (h) => setHud(h);
@@ -168,19 +168,36 @@ function Waiting({ me, link, vip }: { me: PlayerInfo; link: PhoneLink; vip: bool
       link.onHud = () => {};
     };
   }, [link]);
+  // The host may be on the bench: the menus stay in reach.
+  const bar = (
+    <>
+      <header className="phone-bar">
+        <span className="tag">{PLAYER_LABELS[me.slot]}</span>
+        <b>{me.name}</b>
+        {vip && (
+          <button className="icon-btn" aria-label="Pause" onClick={() => link.command('pause')}>
+            <Icon name="pause" />
+          </button>
+        )}
+        <LeaveButton link={link} />
+      </header>
+      {game.paused && <PauseSheet link={link} me={me} room={room} />}
+    </>
+  );
   if (hud?.giant) {
     return (
       <main className="phone phone--giant">
+        {bar}
         <GiantPanel link={link} giant={hud.giant} vip={vip} />
       </main>
     );
   }
   return (
-    <main className="phone phone--join">
-      <div className="card">
-        <p className="eyebrow">{PLAYER_LABELS[me.slot]} · {me.name}</p>
+    <main className="phone">
+      {bar}
+      <div className="card card--wait">
         <h2>Race in progress</h2>
-        <p>You're in from the next race. Watch the TV and pick your kart when the lobby comes back.</p>
+        <p>{onBench(me) ? `You're on the bench and race ${game.raceCount > 1 ? 'when this cup is over' : 'next'}.` : "You're in from the next race."} Watch the TV.</p>
         <div className="spinner" aria-hidden style={{ margin: '0 auto' }} />
       </div>
     </main>
@@ -217,7 +234,10 @@ function Pick({ link, me, room, vip }: { link: PhoneLink; me: PlayerInfo; room: 
       </header>
 
       {view === 'settings' && vip ? (
-        <VipSettings link={link} room={room} />
+        <>
+          <VipSettings link={link} room={room} />
+          {room.players.length > 1 && <People link={link} me={me} room={room} />}
+        </>
       ) : (
         <>
           <section className="pick-hero" style={{ '--cc': ch.color } as React.CSSProperties}>
@@ -267,10 +287,20 @@ function Pick({ link, me, room, vip }: { link: PhoneLink; me: PlayerInfo; room: 
               </button>
             ))}
           </div>
+          {hasBench(room) && !vip && <People link={link} me={me} room={room} />}
         </>
       )}
+      {onBench(me) && (
+        <p className="bench-note">
+          You're on the bench this time{room.settings.giants ? ": you play as the giant, reaching into the race" : ''}. You race the time after.
+        </p>
+      )}
       <footer className="pick-foot">
-        {vip ? (
+        {vip && onBench(me) ? (
+          <button className="btn btn--go btn--big btn--wide" onClick={() => (buzz('go'), link.command('start'))}>
+            Start {room.settings.mode === 'gp' ? 'cup' : 'race'}
+          </button>
+        ) : onBench(me) ? null : vip ? (
           <>
             <button className={`btn btn--big ${me.ready ? 'btn--ghost' : 'btn--ready'}`} onClick={() => (buzz('tick'), link.ready(!me.ready))}>
               {me.ready ? 'Change kart' : 'Ready'}
@@ -287,26 +317,6 @@ function Pick({ link, me, room, vip }: { link: PhoneLink; me: PlayerInfo; room: 
       </footer>
       {!vip && <p className="pick-wait">{room.players.find((p) => p.id === room.vip)?.name ?? 'The host'} starts the race.</p>}
     </main>
-  );
-}
-
-function LeaveButton({ link }: { link: PhoneLink }) {
-  const [ask, setAsk] = useState(false);
-  if (ask)
-    return (
-      <span className="leave">
-        <button className="btn btn--tiny btn--ghost" onClick={() => setAsk(false)}>
-          Stay
-        </button>
-        <button className="btn btn--tiny btn--danger" onClick={() => link.leave()}>
-          Leave
-        </button>
-      </span>
-    );
-  return (
-    <button className="icon-btn" aria-label="Leave room" onClick={() => setAsk(true)}>
-      <Icon name="close" />
-    </button>
   );
 }
 
@@ -344,7 +354,7 @@ function VipSettings({ link, room }: { link: PhoneLink; room: RoomView }) {
         <Seg value={s.difficulty} options={[['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]} onChange={(difficulty) => set({ difficulty })} />
       </Field>
       <Field label={`Racers: ${s.racers}`}>
-        <input type="range" min={Math.max(1, room.players.length)} max={8} value={s.racers} onChange={(e) => set({ racers: Number(e.target.value) })} />
+        <input type="range" min={Math.max(1, Math.min(MAX_PLAYERS, room.players.length))} max={8} value={s.racers} onChange={(e) => set({ racers: Number(e.target.value) })} />
       </Field>
       <Field label="Items">
         <Seg value={s.items} options={[['normal', 'Normal'], ['frantic', 'Frantic'], ['off', 'Off']]} onChange={(items) => set({ items })} />
@@ -402,6 +412,7 @@ function After({ link, me, game, vip, room }: { link: PhoneLink; me: PlayerInfo;
       <header className="phone-bar">
         <span className="tag">{PLAYER_LABELS[me.slot]}</span>
         <b>{me.name}</b>
+        <LeaveButton link={link} />
       </header>
       <section className="after-hero">
         {mine && <div className={`after-place after-place--${Math.min(mine.place, 4)}`}>{ordinal(mine.place)}</div>}
@@ -420,18 +431,16 @@ function After({ link, me, game, vip, room }: { link: PhoneLink; me: PlayerInfo;
         ))}
       </section>
       <ol className="after-list">
-        {game.standings.slice(0, 8).map((s) => {
-          const slot = room.players.find((p) => p.id === s.id)?.slot;
-          return (
-            <li key={s.id} className={s.id === me.id ? 'is-me' : ''} style={{ '--pc': slot !== undefined ? PLAYER_COLORS[slot] : 'transparent' } as React.CSSProperties}>
-              <Medal place={s.place} />
-              <Face character={s.character} />
-              <b>{s.name}</b>
-              <em>{s.total}</em>
-            </li>
-          );
-        })}
+        {game.standings.slice(0, 8).map((s) => (
+          <li key={s.id} className={s.id === me.id ? 'is-me' : ''} style={{ '--pc': PLAYER_COLORS[s.slot] ?? 'transparent' } as React.CSSProperties}>
+            <Medal place={s.place} />
+            <Face character={s.character} />
+            <b>{s.name}</b>
+            <em>{s.total}</em>
+          </li>
+        ))}
       </ol>
+      {(hasBench(room) || (vip && room.players.length > 1)) && <People link={link} me={me} room={room} />}
       {vip ? (
         <footer className="pick-foot">
           {game.phase === 'results' && single ? (

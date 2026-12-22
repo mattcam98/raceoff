@@ -179,6 +179,8 @@ export class PhoneLink extends Link {
   pick = (character: string, body: string) => this.latest('pick', () => this.socket.emit('p:pick', { character, body }));
   ready = (ready: boolean) => this.latest('ready', () => this.socket.emit('p:ready', ready));
   rename = (name: string) => this.latest('rename', () => this.socket.emit('p:rename', name));
+  /** The host only. */
+  kick = (pid: string) => this.latest(`kick ${pid}`, () => this.socket.emit('p:kick', pid));
   leave = () => this.latest('leave', () => this.socket.emit('p:leave'));
   settings = (patch: RoomSettingsPatch) => {
     const all = this.socket.connected ? patch : (this.unsentSettings = { ...this.unsentSettings, ...patch });

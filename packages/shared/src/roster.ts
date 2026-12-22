@@ -130,5 +130,8 @@ export const cupTracks = (cup: string) => TRACKS.filter((t) => t.cup === cup);
 /** Grand Prix points for each finishing place, best first. */
 export const GP_POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 
+/** Players with a kart in one race. */
 export const MAX_PLAYERS = 4;
+/** Players in a room: those past MAX_PLAYERS wait on the bench, as giants, and rotate in. */
+export const MAX_ROOM_PLAYERS = 8;
 export const MAX_RACERS = 8;

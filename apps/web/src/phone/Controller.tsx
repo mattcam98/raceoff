@@ -8,13 +8,14 @@
  * unless that is turned off. Input lives in refs and goes out on a fixed
  * beat, so touches never wait on React.
  */
-import { BTN, itemById, PLAYER_LABELS, type GameStatus, type GiantKind, type Hud, type PlayerInfo } from '@raceoff/shared';
+import { BTN, itemById, PLAYER_LABELS, type GameStatus, type GiantKind, type Hud, type PlayerInfo, type RoomView } from '@raceoff/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PhoneLink } from '../lib/net';
 import { prefs } from '../lib/storage';
 import { GIANT_ICONS, ITEM_ICONS, ROULETTE_REEL, ordinal, suffix } from '../ui/art';
 import { Icon } from '../ui/Icon';
 import { GiantPanel } from './Giant';
+import { LeaveButton, PauseSheet } from './People';
 import { buzz, canVibrate, hapticsOn, setHaptics } from './haptics';
 
 type SteerMode = 'touch' | 'tilt' | 'buttons';
@@ -66,7 +67,7 @@ function shape(v: number) {
   return Math.sign(v) * (0.55 * t + 0.45 * t * t);
 }
 
-export function Controller({ link, me, game, vip }: { link: PhoneLink; me: PlayerInfo; game: GameStatus; vip: boolean }) {
+export function Controller({ link, me, game, vip, room }: { link: PhoneLink; me: PlayerInfo; game: GameStatus; vip: boolean; room: RoomView }) {
   // Tilt saved on a secure page cannot work on a plain-http one: start on the slide stick there.
   const [mode, setMode] = useState<SteerMode>(() => {
     const saved = prefs.get<SteerMode>('steer', 'touch');
@@ -569,28 +570,7 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
         )}
       </section>
 
-      {game.paused && (
-        <div className="sheet">
-          <div className="sheet__card">
-            <h2>Paused</h2>
-            {vip ? (
-              <>
-                <button className="btn btn--go btn--big" onClick={() => link.command('resume')}>
-                  Resume
-                </button>
-                <button className="btn" onClick={() => link.command('again')}>
-                  Restart race
-                </button>
-                <button className="btn btn--ghost" onClick={() => link.command('lobby')}>
-                  Quit to lobby
-                </button>
-              </>
-            ) : (
-              <p>Waiting for the host to resume.</p>
-            )}
-          </div>
-        </div>
-      )}
+      {game.paused && <PauseSheet link={link} me={me} room={room} />}
 
       {menu && (
         <div className="sheet" onClick={() => setMenu(false)}>
@@ -684,6 +664,7 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
             <button className="btn btn--go" onClick={() => setMenu(false)}>
               Done
             </button>
+            <LeaveButton link={link} label="Leave the game" />
           </div>
         </div>
       )}

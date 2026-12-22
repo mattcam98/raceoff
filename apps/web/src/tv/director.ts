@@ -5,7 +5,7 @@
  * through `subscribe` / `getState`.
  */
 import {
-  BODIES, BTN, CHARACTERS, characterById, cupTracks, GIANT_COST, GIANT_MAX_CHARGE, GIANT_RECHARGE, GP_POINTS, TRACKS, trackById,
+  BODIES, BTN, CHARACTERS, characterById, cupTracks, GIANT_COST, GIANT_MAX_CHARGE, GIANT_RECHARGE, GP_POINTS, MAX_PLAYERS, TRACKS, trackById,
   type GameStatus, type CommandWhen, type GiantHud, type GiantMove, type HapticKind, type Hud as PhoneHud, type MenuCommand, type PlayerInfo, type RecordNews, type RoomSettings,
   type RoomView, type Standing,
 } from '@raceoff/shared';
@@ -188,8 +188,11 @@ export class Director {
     for (const p of room.players) {
       if (p.connected && !prev?.players.find((q) => q.id === p.id)?.connected) this.hudSent.delete(p.id);
     }
+    for (const id of this.pads.keys()) if (!room.players.some((p) => p.id === id)) this.pads.delete(id);
     this.keyboard.setPlayers(room.players.filter((p) => p.local).map((p) => p.id));
     this.markAway();
+    // Everyone has gone home.
+    if (!room.players.length && this.state.phase !== 'lobby') return this.toLobby();
     // New arrivals get a little pop.
     if (prev && room.players.length > prev.players.length && this.state.phase === 'lobby') play('join');
     if (this.state.phase === 'lobby' && this.attract) {
@@ -317,11 +320,15 @@ export class Director {
     this.beginRace();
   }
 
-  /** Humans from the room, then computers to fill the grid, each with their running points. */
+  /** The players with a kart in the next race: the room's first four slots. The rest are on the bench. */
+  private racers(): PlayerInfo[] {
+    return this.room!.players.filter((p) => p.slot < MAX_PLAYERS).sort((a, b) => a.slot - b.slot);
+  }
+
+  /** Those players, then computers to fill the grid, each with their running points. */
   private lineup(): SeriesRacer[] {
-    const room = this.room!;
     const s = this.settings!;
-    const humans = room.players.slice().sort((a, b) => a.slot - b.slot);
+    const humans = this.racers();
     const keep = new Map(this.series.map((r) => [r.id, r]));
     const out: SeriesRacer[] = humans.map((p: PlayerInfo) => ({
       id: p.id, name: p.name, character: p.character, body: p.body, cpu: false, slot: p.slot,
@@ -329,17 +336,25 @@ export class Director {
     }));
     const taken = new Set(out.map((r) => r.character));
     const cpus = Math.max(0, s.racers - out.length);
+    // Keep the same computer racers from race to race in a cup. A player who has left it becomes one of them, with
+    // the character and points they had.
+    const old = this.series.filter((r) => (r.cpu || !humans.some((p) => p.id === r.id)) && !taken.has(r.character)).slice(0, cpus);
+    for (const r of old) taken.add(r.character);
     const pool = shuffle(CHARACTERS.filter((c) => !taken.has(c.id)).map((c) => c.id));
-    // Keep the same computer racers from race to race in a cup.
-    const oldCpus = this.series.filter((r) => r.cpu && !taken.has(r.character));
+    const ids = new Set(this.series.map((r) => r.id));
+    const newId = () => {
+      let n = 0;
+      while (ids.has(`cpu:${n}`)) n++;
+      ids.add(`cpu:${n}`);
+      return `cpu:${n}`;
+    };
     for (let i = 0; i < cpus; i++) {
-      const old = oldCpus[i];
-      if (old) {
-        out.push({ ...old });
+      if (old[i]) {
+        out.push(old[i].cpu ? { ...old[i] } : { ...old[i], id: newId(), name: characterById(old[i].character).name, cpu: true, slot: -1 });
         continue;
       }
       const ch = pool[i % pool.length] ?? CHARACTERS[i % CHARACTERS.length].id;
-      out.push({ id: `cpu:${i}`, name: characterById(ch).name, character: ch, body: BODIES[(i * 7 + 1) % BODIES.length].id, cpu: true, slot: -1, points: 0, lastPlace: 99 });
+      out.push({ id: newId(), name: characterById(ch).name, character: ch, body: BODIES[(i * 7 + 1) % BODIES.length].id, cpu: true, slot: -1, points: 0, lastPlace: 99 });
     }
     return out;
   }
@@ -388,7 +403,8 @@ export class Director {
 
   private restartRace() {
     if (!this.settings || !this.tracks.length) return;
-    // Points from a race thrown away are not kept.
+    // Points from a race thrown away are not kept. Nor are single races' running totals once the bench rotates.
+    if (this.tracks.length === 1 && this.room!.players.length > MAX_PLAYERS) this.series = [];
     this.beginRace();
   }
 
@@ -411,7 +427,7 @@ export class Director {
       if (this.helped.has(k.index)) r.helped = true;
       r.lastPlace = k.place;
       return {
-        id: k.id, name: k.name, character: k.character, cpu: k.cpu, place: k.place,
+        id: k.id, name: k.name, character: k.character, cpu: k.cpu, slot: k.slot, place: k.place,
         time: k.finishTime !== null ? k.finishTime * 1000 : null, bestLap: k.bestLap !== null ? k.bestLap * 1000 : null,
         points: pts, total: r.points,
       };
@@ -453,7 +469,7 @@ export class Director {
   private standings(): Standing[] {
     return [...this.series]
       .sort((a, b) => b.points - a.points || a.lastPlace - b.lastPlace)
-      .map((r, i) => ({ id: r.id, name: r.name, character: r.character, cpu: r.cpu, place: i + 1, time: null, bestLap: null, points: 0, total: r.points }));
+      .map((r, i) => ({ id: r.id, name: r.name, character: r.character, cpu: r.cpu, slot: r.slot, place: i + 1, time: null, bestLap: null, points: 0, total: r.points }));
   }
 
   private afterResults() {
@@ -572,7 +588,8 @@ export class Director {
       if (kb) return kb;
       const p = this.pad(pid);
       p.quiet += STEP;
-      const takeover = p.quiet > QUIET_TAKEOVER && !k.finished && this.state.phase === 'race';
+      // Someone who has left the room is not coming back: no need to wait.
+      const takeover = (p.quiet > QUIET_TAKEOVER || !this.room!.players.some((q) => q.id === pid)) && !k.finished && this.state.phase === 'race';
       if (takeover !== this.takenOver.has(i)) this.setTakenOver(i, takeover);
       if (takeover) {
         if (race.time >= 0) this.helped.add(i);

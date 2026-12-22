@@ -98,6 +98,55 @@
   gap: 6px;
 }
 
+/* ---------------------------------------------------------------- who is in the room */
+
+.people {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+.people h3 {
+  margin: 4px 0 0;
+  font-size: 0.95rem;
+  color: var(--text-dim);
+}
+.people ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.people li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.05);
+}
+.people li b {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.people small {
+  color: var(--text-dim);
+}
+.bench-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-s);
+  background: rgb(255 201 60 / 0.15);
+  font-weight: 700;
+  text-align: center;
+}
+.card--wait {
+  margin: auto;
+  text-align: center;
+}
+
 /* ---------------------------------------------------------------- picking */
 
 .pick-hero {
@@ -279,6 +328,10 @@
   .phone--pick .pick-wait {
     grid-area: wait;
     align-self: center;
+  }
+  /* In rows of their own after the picker, which then scrolls. */
+  .phone--pick :is(.people, .bench-note) {
+    grid-column: 1 / -1;
   }
   .phone--pick .vip {
     grid-column: 1 / -1;
