@@ -1,37 +1,60 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { Pool } from './items3d';
+import { bombGlow, Stock } from './items3d';
 
-describe('Pool', () => {
-  it('puts a gone item away and gives its model to the next, without freeing its materials', () => {
-    const parent = new THREE.Group();
-    const material = new THREE.MeshBasicMaterial();
-    let disposed = 0;
-    material.addEventListener('dispose', () => disposed++);
-    let made = 0;
-    const pool = new Pool(parent, () => (made++, new THREE.Mesh(new THREE.BoxGeometry(), material)));
+describe('Stock', () => {
+  const at = (x: number) => new THREE.Matrix4().setPosition(x, 0, 0);
+  it('draws every copy of an item in one call, and nothing when there are none', () => {
+    const s = new Stock(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 4);
+    expect(s.mesh.visible).toBe(false);
+    s.put(at(1));
+    s.put(at(2), new THREE.Color('#ff0000'));
+    s.flush();
+    expect(s.mesh.visible).toBe(true);
+    expect(s.mesh.count).toBe(2);
+    const m = new THREE.Matrix4();
+    s.mesh.getMatrixAt(1, m);
+    expect(m.elements[12]).toBe(2);
+    // The next frame starts from nothing: an item that has gone is not left behind.
+    s.flush();
+    expect(s.mesh.visible).toBe(false);
+  });
+  it('leaves out what does not fit rather than failing', () => {
+    const s = new Stock(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2);
+    for (let i = 0; i < 5; i++) s.put(at(i));
+    s.flush();
+    expect(s.mesh.count).toBe(2);
+  });
+  it('does not carry one item\'s colour over to the next', () => {
+    const s = new Stock(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2);
+    s.put(at(0), new THREE.Color(1, 0, 0));
+    s.flush();
+    s.put(at(0));
+    s.flush();
+    const c = new THREE.Color();
+    s.mesh.getColorAt(0, c);
+    expect(c.getHex()).toBe(0xffffff);
+  });
+});
 
-    pool.begin();
-    const a = pool.get(1);
-    a.userData.last = new THREE.Vector3(5, 0, 5);
-    pool.end();
-    // Item 1 is gone: its model is hidden, not freed.
-    pool.begin();
-    pool.end();
-    expect(a.visible).toBe(false);
-    expect(disposed).toBe(0);
-    // The next item takes it over, its trail starting afresh.
-    pool.begin();
-    const b = pool.get(2);
-    pool.end();
-    expect(b).toBe(a);
-    expect(b.visible).toBe(true);
-    expect(b.userData.last).toBeUndefined();
-    expect(made).toBe(1);
-    expect(parent.children.length).toBe(1);
-
-    pool.clear();
-    expect(parent.children.length).toBe(0);
-    expect(disposed).toBe(1);
+describe('bombGlow', () => {
+  it('heats up as the fuse runs down and flashes at most three times a second', () => {
+    expect(bombGlow(3, false)).toBe(0);
+    let n = 0;
+    let was = false;
+    for (let f = 2; f >= 0; f -= 1 / 240) {
+      const on = bombGlow(f, false) > 0.45;
+      if (on && !was) n++;
+      was = on;
+    }
+    expect(n).toBeGreaterThan(1);
+    expect(n).toBeLessThanOrEqual(6);
+    // Reduced motion: the same warning, as a steady change of colour.
+    let last = 0;
+    for (let f = 2; f >= 0; f -= 0.05) {
+      expect(bombGlow(f, true)).toBeGreaterThanOrEqual(last);
+      last = bombGlow(f, true);
+    }
+    expect(last).toBeGreaterThan(0.6);
   });
 });

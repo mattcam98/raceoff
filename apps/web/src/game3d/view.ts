@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { CHARACTERS, PLAYER_COLORS, PLAYER_LABELS, characterById } from '@raceoff/shared';
 import { clamp, colliderDistance, damp, fwdX, fwdZ, lerp, rightX, rightZ, wrapAngle, SURF, type Collider, type Kart, type Race, type RaceEvent, type Track } from '@raceoff/game';
-import { Fx } from './fx';
+import { Fx, pulse } from './fx';
 import { emitEvent, emitKart } from './fxKart';
 import { environmentFor } from './env';
 import { chaseFeel } from './feel';
@@ -15,7 +15,7 @@ import { disposeTree, mat } from './kit';
 import { headlightTexture } from './fxTextures';
 import { ItemsView } from './items3d';
 import { animateKart } from './kartAnim';
-import { buildKart, shieldUniforms, type KartRig } from './kartModel';
+import { buildKart, type KartRig } from './kartModel';
 import { overWalls } from './overWalls';
 import { Post, type PostView } from './post';
 import { Quality, TIERS, type QualityMode } from './quality';
@@ -63,12 +63,10 @@ interface Chase {
   init: boolean;
 }
 
-const SPARK_COLORS = ['#fff4d6', '#5ec8ff', '#ffa630', '#c77dff'];
 const tmpV = new THREE.Vector3();
 const tmpV2 = new THREE.Vector3();
 const tmpV3 = new THREE.Vector3();
 const tmpV4 = new THREE.Vector3();
-const tmpColor = new THREE.Color();
 const tmpM = new THREE.Matrix4();
 const tmpQ = new THREE.Quaternion();
 const nearBuf: Collider[] = [];
@@ -96,8 +94,6 @@ const MAX_SHADOW = 4096;
 const SHADOW_UPS = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 1).normalize(), new THREE.Vector3(1, 0, -1).normalize()];
 /** How long the lobby's track choice has to rest before its world is built. */
 const BROWSE_MS = 300;
-/** Wraps the shield's clock where its sin(uTime * 3) comes round seamlessly. */
-const SHIELD_PERIOD = 32 * Math.PI;
 
 /** `?quality=low|medium|high|ultra&pr=1` (or the same in localStorage 'raceoff:quality', which survives /tv's redirect) pins quality. */
 function qualityPin(): { quality: QualityMode | null; pr: number | null } {
@@ -679,7 +675,7 @@ export class GameView {
     }
     this.world.update(race.time, dt, race.hazards);
     this.items!.update(race, alpha, dt);
-    shieldUniforms.uTime.value = this.time % SHIELD_PERIOD;
+    this.fx.calm = reducedMotion();
     race.karts.forEach((k, i) => this.updateKart(k, this.rigs[i], alpha, dt));
     this.fx.update(dt);
     this.skids.update(dt);
@@ -1034,21 +1030,12 @@ export class GameView {
     const sp = clamp(Math.abs(k.speed) / k.params.maxSpeed, 0, 1.3);
     animateKart(rig, k, p, h, this.time, dt);
 
-    // Blinking while untouchable after a hit; hidden while being carried back.
-    const blink = k.invuln > 0 && k.star === 0 && Math.floor(this.time * 14) % 2 === 0;
+    // Blinking while untouchable after a hit, slowly enough to be safe to look at; hidden while being carried back.
+    const blink = k.invuln > 0 && k.star === 0 && pulse(this.time, 2.5, this.fx.calm) > 0.5;
     rig.root.visible = !blink && !this.hidden.has(k.index);
-    rig.shield.visible = k.shield > 0;
-    if (k.shield > 0 && k.shield < 2) rig.shield.visible = Math.floor(this.time * 10) % 2 === 0;
     rig.rocket.visible = k.rocket > 0;
-    if (k.star > 0) {
-      tmpColor.setHSL((this.time * 1.5) % 1, 1, 0.5);
-      for (const m of rig.paint) {
-        m.emissive.copy(tmpColor);
-        m.emissiveIntensity = 0.7;
-      }
-    } else if (rig.paint[0].emissiveIntensity !== 0) {
-      for (const m of rig.paint) m.emissiveIntensity = 0;
-    }
+    // The gold of a Sugar Rush is put on by emitKart.
+    if (k.star <= 0 && rig.paint[0].emissiveIntensity !== 0) for (const m of rig.paint) m.emissiveIntensity = 0;
     if (rig.ring) rig.ring.visible = k.respawnT === 0;
 
     // Shadow on whatever is underneath.

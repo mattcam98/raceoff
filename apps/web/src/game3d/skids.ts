@@ -1,7 +1,7 @@
 /**
- * Skid marks: soft-edged stripes left behind drifting and braking wheels:
- * dark rubber on the road, pale scuffs on rough ground, fading out over a few
- * seconds. One ring buffer of quads, each joined to the one before so a mark
+ * What wheels leave on the ground: dark rubber on the road and pale scuffs on
+ * rough ground, wearing away over a few seconds, and the brush strokes of wet
+ * paint behind a boost, gone in under one. One ring buffer of quads, each joined to the one before so a mark
  * curves smoothly; the fade is worked out on the GPU, so the buffer is only
  * touched when a mark is laid. One draw.
  */
@@ -11,34 +11,54 @@ const MAX = 1600;
 const LIFE = 8;
 const WIDTH = 0.44;
 
+/** What a mark is made of: `tone` in `mark`. */
+export const TONE = { rubber: 0, scuff: 1, warm: 2, cool: 3, candy: 4 } as const;
+/** Seconds a brush stroke lasts. */
+const PAINT_LIFE = 0.45;
+
 const VERT = /* glsl */ `
   attribute vec4 aMark;
   uniform float uTime;
-  varying float vAlpha;
+  varying float vLeft;
+  varying float vStrength;
   varying float vAcross;
   varying float vAlong;
   varying float vTone;
   void main() {
-    // aMark: born, strength, tone (0 rubber, 1 scuff), and which side (-1, 1) plus how far along.
-    float age = uTime - aMark.x;
-    vAlpha = age < ${LIFE}.0 ? aMark.y * min(1.0, (${LIFE}.0 - age) / ${(LIFE * 0.5).toFixed(1)}) : 0.0;
+    // aMark: born, strength, tone, and which side (-1, 1) plus how far along.
+    float life = aMark.z > 1.5 ? ${PAINT_LIFE.toFixed(2)} : ${LIFE}.0;
+    vLeft = 1.0 - (uTime - aMark.x) / life;
+    vStrength = aMark.y;
     vTone = aMark.z;
     vAcross = sign(aMark.w);
     vAlong = abs(aMark.w);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 const FRAG = /* glsl */ `
-  varying float vAlpha;
+  varying float vLeft;
+  varying float vStrength;
   varying float vAcross;
   varying float vAlong;
   varying float vTone;
   void main() {
-    if (vAlpha <= 0.0) discard;
-    // Soft at the edges, with the faint ribs of a tread pattern along it.
-    float edge = 1.0 - smoothstep(0.35, 1.0, abs(vAcross));
-    float tread = 0.82 + 0.18 * sin(vAlong * 9.0);
-    vec3 c = mix(vec3(0.035, 0.033, 0.04), vec3(0.42, 0.38, 0.33), vTone);
-    gl_FragColor = vec4(c, vAlpha * edge * tread);
+    if (vLeft <= 0.0) discard;
+    float side = abs(vAcross);
+    if (vTone < 1.5) {
+      // A clean-edged stripe with the ribs of a tread along it.
+      float edge = 1.0 - smoothstep(0.72, 0.92, side);
+      float tread = 0.92 + 0.08 * sin(vAlong * 20.0);
+      gl_FragColor = vec4(mix(vec3(0.03, 0.026, 0.045), vec3(0.42, 0.38, 0.33), vTone), vStrength * edge * tread * min(1.0, vLeft * 2.0));
+      return;
+    }
+    // Paint: bristle lines, narrowing and running dry as it ages.
+    float bristle = 0.5 + 0.25 * sin(vAcross * 17.0) + 0.25 * sin(vAcross * 31.0 + sin(vAlong * 1.7));
+    float edge = 0.24 + 0.3 * vLeft + 0.04 * sin(vAlong * 5.3) + 0.03 * sin(vAlong * 11.0);
+    if (side > edge || bristle > vLeft * 1.7 + 0.1) discard;
+    float band = floor(mod(vAlong * 0.55, 4.0));
+    vec3 candy = band < 1.0 ? vec3(0.89, 0.06, 0.026) : band < 2.0 ? vec3(1.0, 0.53, 0.027) : band < 3.0 ? vec3(0.1, 0.48, 0.07) : vec3(0.105, 0.48, 0.87);
+    vec3 warm = side < 0.32 ? vec3(1.0, 0.53, 0.027) : vec3(0.89, 0.09, 0.03);
+    vec3 cool = side < 0.32 ? vec3(0.75, 0.9, 0.95) : vec3(0.105, 0.48, 0.87);
+    gl_FragColor = vec4(vTone < 2.5 ? warm : vTone < 3.5 ? cool : candy, 0.94);
   }`;
 
 interface End {
@@ -90,9 +110,9 @@ export class Skids {
 
   /**
    * Lay a mark from where wheel `key` was last to (x, y, z). Pass `on = false` to lift the wheel.
-   * `tone` 0 is rubber on a hard surface, 1 a pale scuff in dirt or cloth.
+   * `tone` says what it is made of: see TONE.
    */
-  mark(key: number, x: number, y: number, z: number, on: boolean, strength = 0.5, tone = 0) {
+  mark(key: number, x: number, y: number, z: number, on: boolean, strength = 0.5, tone: number = TONE.rubber) {
     let prev = this.last.get(key);
     if (!on) {
       if (prev) prev.joined = false;
@@ -115,7 +135,8 @@ export class Skids {
       prev.joined = true;
       return;
     }
-    if (len < 0.35) return;
+    // Paint is laid at speed: longer pieces, so boosts do not use up the ring.
+    if (len < (tone >= TONE.warm ? 0.9 : 0.35)) return;
     const nx = (-dz / len) * (WIDTH / 2);
     const nz = (dx / len) * (WIDTH / 2);
     const i = this.next;

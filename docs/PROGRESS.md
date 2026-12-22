@@ -26,3 +26,8 @@ Newest last. One line per verified step; what is left is at the end.
 - Arena prototype playable at `/arena`; what it showed and what only people can answer is in `ARENA.md`.
 - All four browser tests pass. Run together while five other jobs used the computer, two ran out of time; one at a time they took 26 and 29 s. Run them together again on a quiet computer.
 - `PLAYTEST.md` lists what needs real devices and people.
+
+## Effects and items merged
+- Drift, boost, hits, shield, Sugar Rush, item boxes and all items redone from Blender models and flat paint shapes; nothing glows by adding light. Reduced motion reaches them all, and the blink after a hit is 2.5 a second (was 7; above 3 is unsafe for some people).
+- Four views on Breakfast Bend at 12 s: 704 draws, 1.13 million triangles (busier moments reached 950 to 1,070 draws in the agent's runs). Shader programs 104 to 49, all built on the first frame there.
+- 192 tests pass. Old shield mesh in `kartModel.ts`, `tex.glow` and `tex.puddle` go once the kart work is in.
