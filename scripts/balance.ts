@@ -2,7 +2,7 @@
  * Races thousands of computer-driven karts and reports how fair the game is:
  * bodies, characters, grid slots, solo pace, comebacks and item draws.
  *
- *   npx tsx scripts/balance.ts                         # everything, about a minute on 16 cores
+ *   npx tsx scripts/balance.ts                         # everything, 60 to 80 s on 16 cores
  *   npx tsx scripts/balance.ts --races 40 --sections races --drivers hard --cc 100 --items normal
  *   npx tsx scripts/balance.ts --set racer.accel=-1    # try a number without editing roster.ts
  *
@@ -136,7 +136,7 @@ function run(job: Job): Result {
   let rivalFor = 0;
   let leadChanges = 0;
 
-  // One human's race goes wrong: a fall and three seconds to gather themselves, or simply being slower.
+  // One human's race goes wrong: a fall and two more seconds standing still, or simply being slower.
   const victim = race.karts[humanAt];
   const L = race.track.length;
   let mistakeAt = job.trouble === 'mistake1' ? 0.5 * L : job.trouble === 'mistake3' ? 2.5 * L : Infinity;
@@ -318,7 +318,7 @@ function overrides(sets: string[]) {
 async function main() {
   const { values: o } = parseArgs({
     options: {
-      races: { type: 'string', default: '4' },
+      races: { type: 'string', default: '3' },
       drivers: { type: 'string', default: 'hard,normal,sloppy' },
       tracks: { type: 'string', default: TRACKS.map((t) => t.id).join() },
       cc: { type: 'string', default: '50,100,150' },
