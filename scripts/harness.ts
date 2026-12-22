@@ -113,20 +113,25 @@ export interface Ahead {
 /** Run the TV's game ahead of the clock, inside one browser task. Resolves to the phase it stopped in. */
 export const runAhead = (tv: Page, until: Ahead): Promise<string> =>
   tv.evaluate(({ phase, raceTime, seconds = 900, draw }) => {
-    const { director, view, link } = window.raceoff;
+    const { director, view, link, hud } = window.raceoff;
     const { huds, haptic } = link;
     const { render } = view;
+    // The class's own, so a director whose loop has been stopped (director.frame replaced) can still be run ahead.
+    const { frame } = Object.getPrototypeOf(director);
     const step = draw ? 1000 / 60 : 100;
     const there = () => director.getState().phase === phase || (raceTime !== undefined && director.getState().phase === 'race' && director.currentRace.time >= raceTime);
     if (!draw) {
       view.render = () => {};
       // Minutes of dashboards in one go would use up the TV's message budget, and the server would drop the result.
       link.huds = link.haptic = () => {};
+      // Banners go by the real clock: "GO!" would still be up long after.
+      hud.count = hud.banner = hud.feed = () => {};
     }
     try {
-      for (let t = 0; t < seconds * 1000 && !there(); t += step) director.frame(director.last + step);
+      for (let t = 0; t < seconds * 1000 && !there(); t += step) frame.call(director, director.last + step);
     } finally {
       view.render = render;
+      if (!draw) for (const name of ['count', 'banner', 'feed']) delete hud[name];
       Object.assign(link, { huds, haptic });
       director.last = performance.now();
     }

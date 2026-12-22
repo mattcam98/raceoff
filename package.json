@@ -18,7 +18,8 @@
     "typecheck": "npm run typecheck --workspaces && tsc -p e2e",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "npm run build && playwright test -c e2e"
+    "e2e": "npm run build && playwright test -c e2e",
+    "shoot": "npm run build --silent && tsx scripts/shoot.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
