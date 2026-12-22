@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'wouter';
 import { music, songFor } from '../audio/music';
 import { audioReady, play, setVolumes, unlockAudio, watchAudio } from '../audio/sound';
@@ -20,6 +20,9 @@ import '../styles/hud.css';
 import '../styles/screens.css';
 
 /** /tv: make a room and move to it. */
+/** Loaded the first time F5 is pressed. */
+const DevPanel = lazy(async () => ({ default: (await import('./dev/DevPanel')).DevPanel }));
+
 export function NewRoom() {
   const [, go] = useLocation();
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +96,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
     };
   }, []);
 
+  const [dev, setDev] = useState(false);
   const [models, setModels] = useState(false);
   useEffect(() => {
     void loadModels().then(() => setModels(true));
@@ -162,6 +166,11 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
       if (at?.tagName === 'INPUT' && at.type !== 'range') return;
       // Keyboard players never click: any key unlocks the sound too.
       if (!audioReady()) enableSound();
+      // Ctrl+R still reloads the page.
+      if (e.code === 'F5' && !e.ctrlKey && !e.repeat) {
+        e.preventDefault();
+        setDev((on) => !on);
+      }
       if (e.code === 'KeyF' && !e.repeat) toggleFullscreen();
       if (e.code === 'KeyM' && !e.repeat) toggleMute();
       if ((e.code === 'Escape' || e.code === 'KeyP') && director && !lost) {
@@ -223,6 +232,11 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
       {director && snap?.room && <TvOverlay director={director} link={link} room={snap.room} awake={awake} />}
       {!models && <span className="pill tv__status">Unpacking the toys…</span>}
       {lost && <Restoring />}
+      {dev && director && (
+        <Suspense>
+          <DevPanel director={director} room={snap?.room ?? null} close={() => setDev(false)} />
+        </Suspense>
+      )}
       {snap?.status === 'reconnecting' && <span className="pill pill--warn tv__status">Reconnecting…</span>}
       <div className={`tv__corner${idle && sound ? ' is-idle' : ''}`}>
         {!sound && (

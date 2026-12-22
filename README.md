@@ -133,6 +133,11 @@ keys, Right Shift to drift, Enter for items. On the TV, Esc or P pauses,
 M mutes and F is full screen. The pause menu also has this TV's volumes, camera
 motion (reduced leaves out the shake, zoom and swoops) and picture quality.
 
+**Developer panel.** F5 on the TV shows frame times and draw counts, each phone's
+delay, and controls for the light, the karts' handling, the computers and the race
+itself (slow motion, single steps, any item). Changes last until the page is
+reloaded, and a race they touched sets no records. Ctrl+R still reloads.
+
 ### Items
 
 | Item | What it does |

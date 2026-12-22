@@ -124,6 +124,30 @@ export class Director {
   private attractTrack = '';
   private attractTimer = 0;
   private running = false;
+  /** Set once a race has been slowed, sped up, stepped or retuned from the developer panel: it sets no records. */
+  private touched = false;
+  /** What the developer panel (F5) may do to the show. */
+  readonly dev = {
+    /** Times real time. */
+    speed: 1,
+    /** Milliseconds the last frame that moved the race spent on it, not on drawing it. */
+    simMs: 0,
+    pendingSteps: 0,
+    /** Called with every new race before it starts, to tune its karts. Returns whether it changed them. */
+    tune: (_race: Race): boolean => false,
+    setSpeed: (speed: number) => {
+      this.dev.speed = speed;
+      if (speed !== 1) this.touched = true;
+    },
+    /** One step of a paused race. */
+    step: () => {
+      this.dev.pendingSteps++;
+      this.touched = true;
+    },
+    touch: () => void (this.touched = true),
+    /** Whether this race will be kept out of the records. */
+    isTouched: () => this.touched,
+  };
   /** Development aid: computers drive the humans' karts too. */
   autopilot = false;
   private autoDrivers: (AiDriver | null)[] = [];
@@ -140,7 +164,7 @@ export class Director {
 
   constructor(
     private link: TvLink,
-    private view: GameView,
+    readonly view: GameView,
     private hud: Hud,
   ) {
     link.onInput = (i) => {
@@ -440,6 +464,7 @@ export class Director {
     this.race = new Race({ track, racers: grid, laps: s.laps, cc: s.cc, items: s.items, difficulty: s.difficulty, seed: (Math.random() * 1e9) | 0, giantTime });
     this.kartPid = this.race.karts.map((k) => (k.cpu ? null : k.id));
     const race = this.race;
+    this.touched = this.dev.tune(race) || this.dev.speed !== 1;
     this.autoDrivers = race.karts.map((k) => (k.cpu ? null : new AiDriver(race, k, 'hard', rng(k.index + 1))));
     for (const p of this.pads.values()) {
       p.pendingItem = false;
@@ -489,7 +514,7 @@ export class Director {
       const r = this.series.find((x) => x.id === k.id)!;
       const pts = GP_POINTS[k.place - 1] ?? 0;
       r.points += pts;
-      if (this.helped.has(k.index)) r.helped = true;
+      if (this.touched || this.helped.has(k.index)) r.helped = true;
       r.lastPlace = k.place;
       return {
         id: k.id, name: k.name, character: k.character, cpu: k.cpu, slot: k.slot, place: k.place,
@@ -520,8 +545,8 @@ export class Director {
         // The race's own: the host may have changed the setting since it started.
         laps: race.laps,
         cc: s.cc,
-        results: results.filter((r) => !r.cpu && !this.helped.has(race.karts.find((k) => k.id === r.id)!.index)).map((r) => ({ name: r.name, character: r.character as never, place: r.place, time: r.time, bestLap: r.bestLap })),
-        cupWinner: cupWinner && !cupWinner.cpu && !this.series.find((r) => r.id === cupWinner.id)?.helped ? cupWinner.name : null,
+        results: results.filter((r) => !r.cpu && !this.touched && !this.helped.has(race.karts.find((k) => k.id === r.id)!.index)).map((r) => ({ name: r.name, character: r.character as never, place: r.place, time: r.time, bestLap: r.bestLap })),
+        cupWinner: cupWinner && !this.touched && !cupWinner.cpu && !this.series.find((r) => r.id === cupWinner.id)?.helped ? cupWinner.name : null,
       })
       .then((records) => {
         if (!records.length || this.state.phase !== 'results') return;
@@ -595,7 +620,7 @@ export class Director {
   private frame(now: number) {
     let dt = (now - this.last) / 1000;
     this.last = now;
-    dt = Math.max(0, Math.min(dt, 0.1));
+    dt = Math.max(0, Math.min(dt, 0.1)) * this.dev.speed;
     const race = this.race;
     const phase = this.state.phase;
     // With no picture nobody can drive, whatever phase it is.
@@ -613,13 +638,13 @@ export class Director {
       if (stepping) {
         this.acc += dt;
         let steps = 0;
+        const began = performance.now();
         while (this.acc >= STEP && steps < 6) {
-          race.step(this.collectInputs(race));
+          this.stepRace(race);
           this.acc -= STEP;
           steps++;
-          if (phase === 'race') this.chargeGiants(race);
-          this.handleEvents(race);
         }
+        if (steps) this.dev.simMs = performance.now() - began;
         if (steps === 6) this.acc = 0;
         if (phase === 'race' && race.over) this.finishRace();
         if (this.attract && race.over) this.startAttract();
@@ -636,6 +661,8 @@ export class Director {
         }
       }
     }
+    if (paused && race && phase === 'race') for (; this.dev.pendingSteps > 0; this.dev.pendingSteps--) this.stepRace(race);
+    this.dev.pendingSteps = 0;
     const alpha = phase === 'intro' ? 1 : this.acc / STEP;
     this.view.render(alpha, paused ? 0 : dt);
     if (phase === 'race' && race) {
@@ -648,6 +675,12 @@ export class Director {
         this.sendHuds(race);
       }
     }
+  }
+
+  private stepRace(race: Race) {
+    race.step(this.collectInputs(race));
+    if (this.state.phase === 'race') this.chargeGiants(race);
+    this.handleEvents(race);
   }
 
   private collectInputs(race: Race): (KartInput | undefined)[] {

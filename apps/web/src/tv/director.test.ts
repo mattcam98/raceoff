@@ -235,3 +235,47 @@ it('reports each phone’s round trip, input rate and input age', () => {
   expect(s.director.network().ann).toMatchObject({ rttMs: null, hz: 0 });
   expect(s.director.network().ann.ageMs).toBeGreaterThan(3900);
 });
+
+describe('the developer panel', () => {
+  it('runs the race slower or faster, and keeps such a race out of the records', () => {
+    const s = stage();
+    s.setRoom([player('ann', 0)]);
+    s.start();
+    s.director.autopilot = true;
+    s.director.dev.setSpeed(0.5);
+    const t = s.director.currentRace!.time;
+    s.run(2);
+    expect(s.director.currentRace!.time - t).toBeCloseTo(1, 1);
+    s.director.dev.setSpeed(1);
+    s.run(480, () => s.phase === 'results');
+    expect(s.sent.reports.at(-1)!.results).toEqual([]);
+  });
+
+  it('moves a paused race on by single steps', () => {
+    const s = stage();
+    s.setRoom([player('ann', 0)]);
+    s.start();
+    s.run(1);
+    s.director.setPaused(true);
+    s.run(0.1);
+    const t = s.director.currentRace!.time;
+    s.director.dev.step();
+    s.run(0.2);
+    expect(s.director.currentRace!.time - t).toBeCloseTo(1 / 60, 3);
+  });
+
+  it('leaves the next, untouched race alone', () => {
+    const s = stage();
+    s.setRoom([player('ann', 0)]);
+    s.start();
+    s.director.dev.setSpeed(2);
+    s.director.dev.setSpeed(1);
+    s.director.command('again');
+    s.director.setPaused(true);
+    s.director.command('again');
+    s.run(6, () => s.phase === 'race');
+    s.director.autopilot = true;
+    s.run(480, () => s.phase === 'results');
+    expect(s.sent.reports.at(-1)!.results).toHaveLength(1);
+  });
+});

@@ -1,0 +1,43 @@
+/* The developer panel: read at a desk, not from a sofa, so smaller than anything else on the TV. */
+.dev {
+  position: absolute;
+  z-index: 200;
+  top: 12px;
+  right: 12px;
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  background: #fff5e1;
+  color: #231f2b;
+  border: 3px solid #231f2b;
+  border-radius: 8px;
+  font: 500 14px/1.35 var(--font-body);
+}
+.dev header, .dev__row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dev header { padding: 8px 10px; }
+.dev header strong { flex: 1; font-size: 16px; }
+.dev__flag { background: #ffc02e; padding: 2px 8px; border-radius: 4px; }
+.dev nav { display: flex; border-block: 2px solid #231f2b; }
+.dev button { font: inherit; color: inherit; background: #fff; border: 1.5px solid #231f2b; border-radius: 5px; padding: 4px 9px; min-height: 28px; cursor: pointer; }
+.dev nav button { flex: 1; border: 0; border-radius: 0; background: none; padding-inline: 2px; }
+.dev button[aria-selected='true'], .dev button[aria-pressed='true'] { background: #231f2b; color: #fff5e1; }
+.dev button:disabled { opacity: 0.45; cursor: default; }
+.dev :focus-visible { outline: 3px solid #12a5a0; outline-offset: 1px; }
+.dev__body { padding: 10px; overflow: auto; display: grid; gap: 8px; align-content: start; }
+.dev h3 { font-size: 15px; margin: 6px 0 0; }
+.dev p { margin: 0; }
+.dev__graph { width: 100%; height: 75px; background: #fff; border: 1.5px solid #231f2b; }
+.dev dl { margin: 0; }
+.dev dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-top: 1px solid #231f2b2e; }
+.dev dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.dev table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+.dev th { text-align: left; font-weight: 600; }
+.dev td, .dev th { padding: 3px 4px; border-top: 1px solid #231f2b2e; }
+.dev .is-human { font-weight: 700; }
+.dev__slider { display: grid; grid-template-columns: 170px 1fr 42px; gap: 8px; align-items: center; }
+.dev__slider input { width: 100%; accent-color: #12a5a0; }
+.dev__slider output { text-align: right; font-variant-numeric: tabular-nums; }
+.dev .is-changed { font-weight: 700; }
+.dev__check { display: flex; gap: 6px; align-items: center; }
+.dev textarea { width: 100%; font: 13px/1.4 monospace; color: inherit; background: #fff; border: 1.5px solid #231f2b; }

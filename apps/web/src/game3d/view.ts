@@ -121,6 +121,9 @@ function qualityPin(): { quality: QualityMode | null; pr: number | null } {
 /** Value at fraction `f` of an ascending list. */
 const pct = (sorted: number[], f: number) => (sorted.length ? +sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * f))].toFixed(1) : 0);
 
+/** Light and grade in numbers: `env`, `hemi` and `sun` are the strengths of each light, the rest as in Grade. */
+export type Look = Record<'env' | 'hemi' | 'sun' | 'saturation' | 'contrast' | 'vignette' | 'bloom' | 'dof', number>;
+
 export class GameView {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -277,13 +280,10 @@ export class GameView {
       this.scene.background = tex.sky(th.sky[0], th.sky[1]);
       this.scene.fog = new THREE.Fog(th.fog, th.fogNear, th.fogFar);
       this.bakeEnvironment(th);
-      this.scene.environmentIntensity = th.look.env;
       this.hemi.color.set(th.hemi.sky);
       this.hemi.groundColor.set(th.hemi.ground);
-      this.hemi.intensity = th.hemi.intensity * th.look.hemi;
       this.sun.color.set(th.sun.color);
-      this.sun.intensity = th.sun.intensity * th.look.sun;
-      this.post.setGrade(th.look.grade);
+      this.setLook(this.look);
       const b = track.bounds;
       const cx = (b.minX + b.maxX) / 2;
       const cz = (b.minZ + b.maxZ) / 2;
@@ -502,6 +502,25 @@ export class GameView {
     this.hidden = new Set(race.karts.map((k) => k.index).filter((i) => !top.includes(i)));
     this.cinemaKart = top[0] ?? 0;
     this.shadowsDirty = true;
+  }
+
+  /** The developer panel's changes to the track's light and grade; they stay on from track to track. */
+  look: Partial<Look> = {};
+  setLook(look: Partial<Look>) {
+    this.look = look;
+    const th = this.world?.theme;
+    if (!th) return;
+    const { env, hemi, sun, ...grade } = { ...this.themeLook, ...look };
+    this.scene.environmentIntensity = env;
+    this.hemi.intensity = th.hemi.intensity * hemi;
+    this.sun.intensity = th.sun.intensity * sun;
+    this.post.setGrade({ ...grade, tint: th.look.grade.tint });
+  }
+  /** The track's own. */
+  get themeLook(): Look {
+    const { env = 1, hemi = 1, sun = 1, grade } = this.world?.theme.look ?? {};
+    const { saturation = 1, contrast = 1, vignette = 0, bloom = 0, dof = 0 } = grade ?? {};
+    return { env, hemi, sun, saturation, contrast, vignette, bloom, dof };
   }
 
   /** What the last frame cost, for measuring in a browser (window.__RACEOFF_DIAG__). */
