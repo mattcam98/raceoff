@@ -54,7 +54,7 @@ function texMat(t: THREE.Texture, repeat: number, size: number, color = '#ffffff
   return new THREE.MeshStandardMaterial({ color, map: tt, roughness: 0.85 });
 }
 
-type RoomLook = Pick<RoomSpec, 'floor' | 'wall' | 'lower' | 'skirting' | 'outside' | 'shafts'> & { half?: number; height?: number };
+type RoomLook = Pick<RoomSpec, 'floor' | 'wall' | 'lower' | 'skirting' | 'outside' | 'shafts' | 'sunlit'> & { half?: number; height?: number };
 
 /** Puts a prop against a wall: `put(wall, along, up, kind, variant?, out?, scale?)`. */
 type Put = (wall: number, along: number, up: number, kind: string, v?: string | number, out?: number, scale?: number) => THREE.Object3D;
@@ -83,9 +83,8 @@ function room(theme: Theme, place: { x: number; z: number; floorY: number; aimY:
   if (dress) {
     const win = r.userData.window;
     dress(put, win);
-    // Curtains either side of the window, the rod just above it, and a plant on the sill.
-    const c = put(win.wall, win.along, 0, 'curtains', win.w + 20, 4);
-    c.scale.y = (win.y + win.h / 2 + 22) / 266;
+    // Curtains either side of the window (not in the garage), the rod just above it, and a plant on the sill.
+    if (!theme.night) put(win.wall, win.along, 0, 'curtains', win.w + 20, 4).scale.y = (win.y + win.h / 2 + 22) / 266;
     put(win.wall, win.along - win.w * 0.28, win.y - win.h / 2 - 10, 'herbs', undefined, 12, 1.4);
   }
   return r;
@@ -95,8 +94,8 @@ function room(theme: Theme, place: { x: number; z: number; floorY: number; aimY:
 const awayFrom = (win: { wall: number }, wall: number) => (win.wall === wall ? (wall + 2) % 4 : wall);
 
 /** A wall finish with world-scale tiling (a texture repeat every 100 units) and a little relief. */
-function wallMat(t: THREE.Texture, relief = 1.2, roughness = 0.9) {
-  return withRelief(new THREE.MeshStandardMaterial({ map: t, roughness }), { strength: relief });
+function wallMat(t: THREE.Texture, relief = 1.2, roughness = 0.9, color = '#ffffff') {
+  return withRelief(new THREE.MeshStandardMaterial({ map: t, roughness, color }), { strength: relief });
 }
 
 /**
@@ -185,8 +184,9 @@ export const THEMES: Record<string, Theme> = {
     backdrop: (t, th) =>
       tableRoom(t, th, clothDrape(), mat('#ffffff', { map: tex.wood('#b07a47', '#8a5a2e', 3) }), {
         floor: texMat(tex.checkerFloor('#efeee6', '#7e9aa3'), 60, 1400),
-        wall: wallMat(tex.plaster('#cfe0e2')),
-        lower: { material: wallMat(tex.panelling('#f0efe6'), 1.5, 0.6), dado: 110 },
+        wall: wallMat(tex.plaster('#9cc6cf'), 0.3),
+        lower: { material: wallMat(tex.wallTiles('#f6ecd9', '#cdbfa6'), 1, 0.35), dado: 262 },
+        sunlit: 320,
         skirting: '#fbf7ef',
         outside: '#d8ecff',
         shafts: 0.025,
@@ -196,31 +196,48 @@ export const THEMES: Record<string, Theme> = {
         put(back, -380, 0, 'counter', 400);
         put(back, 20, 0, 'counter', 400);
         put(back, 330, 0, 'fridge');
+        put(back, -400, 330, 'wallcab', 300);
+        put(back, 20, 372, 'wallshelf', 340);
+        const side = awayFrom(win, 1);
+        // A row of red tiles finishes the cream ones.
+        for (const w of [0, 1, 2, 3]) put(w, 0, 240, 'tileband');
+        put(side, -260, 372, 'wallshelf', 300);
+        put(side, 300, 0, 'counter', 400);
+        put(side, 330, 330, 'wallcab', 300);
+        const near = awayFrom(win, 2);
+        put(near, 250, 380, 'wallshelf', 340);
+        put(near, -60, 470, 'wallclock', undefined, 1);
+        put(near, -330, 0, 'counter', 400);
+        put(near, -360, 330, 'wallcab', 200);
       }, (g, f, floorY) => {
         g.add(at(buildProp('chair'), (f.minX + f.maxX) / 2 + 60, floorY, f.maxZ + 70, 0, Math.PI, 0));
         g.add(at(buildProp('chair'), f.minX - 70, floorY, (f.minZ + f.maxZ) / 2, 0, Math.PI / 2, 0));
       }),
   },
   desk: {
-    sky: ['#cfd8ff', '#eef1ff'],
-    fog: '#dfe4f7',
+    sky: ['#f3dcb4', '#fbeedb'],
+    fog: '#ecdcc4',
     fogNear: 420,
     fogFar: 2200,
-    sun: { color: '#fff6ea', intensity: 2.3, x: 320, y: 260, z: -160 },
-    hemi: { sky: '#e8edff', ground: '#8c6b4a', intensity: 1.15 },
+    // Three in the afternoon: long amber light across the desk, slate blue in the shade.
+    sun: { color: '#ffd394', intensity: 3.1, x: 320, y: 230, z: -160 },
+    hemi: { sky: '#a9bfe8', ground: '#8c6b4a', intensity: 1.5 },
     ground: () => mat('#ffffff', { map: tex.wood('#a8784a', '#7a5130', 2) }),
     groundRepeat: 90,
     groundRelief: { strength: 2.5, blur: 1, rough: [0.7, 0.45] },
-    road: { base: '#2f3445', line: '#ffffff', edge: '#7fd1ff', dash: true },
+    // A strip of green cutting mat.
+    road: { base: '#3f8470', line: '#f3f7dc', edge: '#f3f7dc', dash: true },
     roughRoad: () => mat('#ffffff', { map: tex.paper() }),
     skirt: () => mat('#ffffff', { map: tex.book('#3d5a80') }),
-    curb: ['#3d9bff', '#ffffff'],
+    curb: ['#ffc02e', '#fff5e1'],
     wall: 'pencil',
-    look: lookWith({ tint: '#f6f7ff' }),
+    look: lookWith({}),
     backdrop: (t, th) =>
       tableRoom(t, th, null, mat('#ffffff', { map: tex.wood('#8a5d36', '#5e3d20', 3) }), {
         floor: texMat(tex.carpet('#58607a', '#6a7390'), 30, 1400),
-        wall: wallMat(tex.wallStripes('#dfe6f5', '#c9d4ec')),
+        wall: wallMat(tex.plaster('#41607c'), 0.3),
+        lower: { material: wallMat(tex.panelling('#e9dcc6'), 1.2, 0.6), dado: 250 },
+        sunlit: 330,
         skirting: '#f4f4f0',
         outside: '#cfe4ff',
         shafts: 0.07,
@@ -228,7 +245,14 @@ export const THEMES: Record<string, Theme> = {
         const back = awayFrom(win, 0);
         for (const a of [-420, -250, -80]) put(back, a, 0, 'bookshelf');
         put(back, 250, 0, 'shelf');
-        put(awayFrom(win, 3), 0, 260, 'pinboard');
+        put(awayFrom(win, 3), 0, 290, 'pinboard');
+        const side = awayFrom(win, 1);
+        for (const a of [-400, -230]) put(side, a, 0, 'bookshelf');
+        put(side, 300, 0, 'shelf');
+        const near = awayFrom(win, 2);
+        put(near, -300, 0, 'bookshelf');
+        put(near, 0, 430, 'wallclock', undefined, 1);
+        put(near, 260, 290, 'pinboard');
       }, (g, _f, floorY) => {
         g.add(at(buildProp('chair'), 0, floorY, 190, 0, 0, 0));
       }),
@@ -238,24 +262,26 @@ export const THEMES: Record<string, Theme> = {
     fog: '#dff6fb',
     fogNear: 420,
     fogFar: 2000,
-    sun: { color: '#fffaf2', intensity: 2.2, x: 200, y: 260, z: 260 },
-    hemi: { sky: '#eafcff', ground: '#9fd3df', intensity: 1.25 },
-    ground: () => mat('#ffffff', { map: tex.tiles('#eaf6f8', '#9fc2cc', 4) }),
-    groundRepeat: 24,
-    groundRelief: { strength: 4, blur: 1, rough: [0.85, 0.12] },
-    road: { base: '#4a5a8c', line: '#ffffff', edge: '#ffffff', dash: false },
+    sun: { color: '#fff3da', intensity: 2.5, x: 200, y: 260, z: 260 },
+    hemi: { sky: '#cdeefc', ground: '#8fd0cf', intensity: 1.1 },
+    ground: () => mat('#ffffff', { map: tex.tiles('#86cbc4', '#d9efe9', 4) }),
+    groundRepeat: 40,
+    groundRelief: { strength: 3, blur: 1, rough: [0.8, 0.14] },
+    // A rubber bath mat.
+    road: { base: '#5a86a8', line: '#ffffff', edge: '#ffffff', dash: true },
     roughRoad: () => mat('#ffffff', { map: tex.stripes('#9ee1ff', '#ffffff', 10) }),
-    skirt: () => mat('#ffffff', { map: tex.tiles('#eaf6f8', '#9fc2cc', 4), shiny: 70 }),
-    curb: ['#ff8fab', '#ffffff'],
+    skirt: () => mat('#ffffff', { map: tex.tiles('#a9dcd6', '#e9f6f2', 4), shiny: 70 }),
+    curb: ['#ff7f8f', '#ffffff'],
     wall: 'soap',
-    look: lookWith({ tint: '#f2fbff', saturation: 1.08, bloom: 0.4 }),
+    look: lookWith({ bloom: 0.4 }),
     backdrop: (t, th) =>
       room(th, floorRoom(t), {
         floor: null,
         half: 430,
         height: 560,
-        wall: wallMat(tex.plaster('#dff3f6')),
-        lower: { material: wallMat(tex.tiles('#d4f1f7', '#9fc2cc', 4), 3, 0.2), dado: 240 },
+        wall: wallMat(tex.plaster('#f2a48f'), 0.3),
+        lower: { material: wallMat(tex.wallTiles('#f4faf6', '#a9cdc8'), 1, 0.2), dado: 106 },
+        sunlit: 250,
         skirting: '#ffffff',
         outside: '#e6f6ff',
         shafts: 0.07,
@@ -263,26 +289,35 @@ export const THEMES: Record<string, Theme> = {
         const back = awayFrom(win, 0);
         put(back, -150, 0, 'sink');
         put(back, -150, 220, 'mirror');
-        put(back, 200, 110, 'towelrail');
-        put(awayFrom(win, 1), 100, 110, 'towelrail');
+        put(back, 60, 40, 'towelrail');
+        const side = awayFrom(win, 1);
+        put(side, 140, 40, 'towelrail');
+        put(side, -150, 132, 'washshelf');
+        put(back, 250, 132, 'washshelf');
+        const near = awayFrom(win, 2);
+        put(near, 130, 132, 'washshelf');
+        put(near, -160, 40, 'towelrail');
+        for (const w of [0, 1, 2, 3]) put(w, 0, 92, 'tileband', '#12a5a0');
       }),
   },
   sandbox: {
-    sky: ['#4fb3ff', '#cdeeff'],
-    fog: '#cfe6f5',
+    sky: ['#58b9f5', '#dff3fb'],
+    fog: '#d6ebf3',
     fogNear: 500,
     fogFar: 2400,
-    sun: { color: '#fff1d8', intensity: 2.6, x: -300, y: 330, z: -120 },
-    hemi: { sky: '#bfe6ff', ground: '#5f9c45', intensity: 1.05 },
-    ground: () => mat('#ffffff', { map: tex.grass() }),
+    // High summer noon: a hard sun and short shadows.
+    sun: { color: '#fff0cf', intensity: 2.8, x: -220, y: 400, z: -120 },
+    hemi: { sky: '#bfe3ff', ground: '#8fae55', intensity: 1.4 },
+    ground: () => mat('#c3d3a4', { map: tex.grass() }),
     groundRepeat: 26,
     groundRelief: { strength: 2.5, invert: true },
-    road: { base: '#474a55', line: '#ffffff', edge: '#ffffff', dash: true },
+    // Packed, sun-baked earth.
+    road: { base: '#86705f', line: '#fff5e1', edge: '#fff5e1', dash: true },
     roughRoad: () => mat('#ffffff', { map: tex.sand() }),
     skirt: () => mat('#ffffff', { map: tex.sand() }),
     curb: ['#ff7a1a', '#ffffff'],
     wall: 'stone',
-    look: lookWith({ tint: '#fffaf0', saturation: 1.15 }, { sun: 1.2 }),
+    look: lookWith({ saturation: 1.12 }),
     backdrop: (t, th) => {
       const g = new THREE.Group();
       g.add(buildSky(new THREE.Vector3(th.sun.x, th.sun.y, th.sun.z)));
@@ -324,72 +359,86 @@ export const THEMES: Record<string, Theme> = {
     },
   },
   toybox: {
-    sky: ['#ffd6f0', '#fff0fa'],
-    fog: '#f7e3f2',
+    sky: ['#a9b8cc', '#d3dce6'],
+    fog: '#b9c3d6',
     fogNear: 420,
     fogFar: 2000,
-    sun: { color: '#fff0e0', intensity: 2.3, x: 260, y: 250, z: 260 },
-    hemi: { sky: '#ffe9f7', ground: '#8f6fd6', intensity: 1.15 },
-    ground: () => mat('#ffffff', { map: tex.carpet('#6b5bd6', '#8576ee') }),
+    // A rainy afternoon: soft grey daylight from the window, and fairy lights to make up for it.
+    sun: { color: '#e4ecfb', intensity: 2.2, x: 260, y: 270, z: 260 },
+    hemi: { sky: '#ffd9b0', ground: '#6f7fd0', intensity: 1.7 },
+    ground: () => mat('#ffffff', { map: tex.carpet('#3566c8', '#4f80e0') }),
     groundRepeat: 30,
     groundRelief: { strength: 1.5, rough: [0.95, 0.9] },
-    road: { base: '#3b3561', line: '#ffd23f', edge: '#ffffff', dash: true },
+    // Playmat grey, so the blocks do the shouting.
+    road: { base: '#8a8798', line: '#ffc02e', edge: '#fff5e1', dash: true },
     roughRoad: () => mat('#ffffff', { map: tex.rug() }),
     skirt: () => mat('#ffffff', { map: tex.stripes('#ffd166', '#ef476f', 6), shiny: 30 }),
-    curb: ['#ffd23f', '#3d9bff'],
+    curb: ['#ffc02e', '#f2452d'],
     wall: 'block',
-    look: lookWith({ tint: '#fff2fb', saturation: 1.14 }),
+    look: lookWith({ bloom: 0.42 }),
     backdrop: (t, th) => {
       const g = new THREE.Group();
       g.add(room(th, floorRoom(t), {
         floor: null,
         half: 560,
         height: 760,
-        wall: wallMat(tex.starsWallpaper(), 0.8),
-        lower: { material: wallMat(tex.panelling('#f3f0ff'), 1.5, 0.55), dado: 120 },
+        wall: wallMat(tex.starsWallpaper(), 0.8, 0.9, '#b9c4e6'),
+        lower: { material: wallMat(tex.panelling('#f3b63f'), 1.2, 0.55), dado: 84 },
         skirting: '#ffffff',
-        outside: '#dff0ff',
-        shafts: 0.08,
+        outside: '#9fb0c4',
+        shafts: 0,
       }, (put, win) => {
         const back = awayFrom(win, 0);
         // The bed's head is against the wall: it is 430 long, so its middle stands well out.
         put(back, 300, 0, 'bed', undefined, 215);
         put(back, -120, 0, 'toychest', undefined, 50);
         put(back, -360, 0, 'bookcase');
-        put(back, -240, 200, 'toyshelf');
+        put(back, -240, 205, 'toyshelf');
         put(awayFrom(win, 3), 0, 0, 'bookcase');
         put(awayFrom(win, 3), 0, 190, 'toyshelf');
+        put(awayFrom(win, 1), 180, 0, 'bookcase');
+        put(awayFrom(win, 1), -160, 150, 'toyshelf');
+        put(awayFrom(win, 2), 0, 150, 'toyshelf');
+        for (const w of [0, 1, 2, 3]) if (w !== win.wall) for (const a of [-280, 280]) put(w, a, 215, 'fairylights', undefined, 6);
       }));
       return g;
     },
   },
   garage: {
-    sky: ['#0d1026', '#262b4d'],
-    fog: '#151a33',
+    sky: ['#0f2038', '#1f3a55'],
+    fog: '#1b3246',
     fogNear: 300,
     fogFar: 1600,
-    // Overhead strip lights, cool and hard.
-    sun: { color: '#cddaff', intensity: 1.5, x: 80, y: 260, z: 60 },
-    hemi: { sky: '#7d8fd6', ground: '#3a2f2a', intensity: 1.0 },
-    ground: () => mat('#ffffff', { map: tex.concrete() }),
+    // One big sodium work lamp, and petrol-blue night in everything it misses.
+    sun: { color: '#ffb25e', intensity: 3.2, x: 170, y: 260, z: 110 },
+    hemi: { sky: '#6fb0d8', ground: '#5a4a3c', intensity: 2.0 },
+    ground: () => mat('#a9c6d2', { map: tex.concrete() }),
     groundRepeat: 70,
     groundRelief: { strength: 0.7, rough: [0.95, 0.6] },
-    road: { base: '#262833', line: '#ffd23f', edge: '#ffd23f', dash: true },
-    roughRoad: () => mat('#ffffff', { map: tex.concrete() }),
+    road: { base: '#6e7686', line: '#ffc02e', edge: '#fff5e1', dash: true },
+    roughRoad: () => mat('#c9b79c', { map: tex.concrete() }),
     skirt: () => mat('#ffffff', { map: tex.wood('#a77b4f', '#7a5233', 3) }),
-    curb: ['#ffd23f', '#1b1b1f'],
+    curb: ['#ff8a24', '#fff5e1'],
     wall: 'tire',
     night: true,
-    look: lookWith({ tint: '#e4ecff', contrast: 1.1, vignette: 0.45, bloom: 0.6 }, { env: 0.5, hemi: 0.35, sun: 1 }),
+    look: lookWith({ vignette: 0.28, bloom: 0.5 }, { env: 1, hemi: 0.75, sun: 1 }),
     backdrop: (t, th) => {
       const g = new THREE.Group();
       const at0 = floorRoom(t);
       // Night outside: the window is dark blue moonlight, and no shafts.
-      g.add(room(th, at0, { floor: null, half: 520, height: 520, wall: wallMat(tex.cinder(), 2.5, 0.85), skirting: '#3b3f4d', outside: '#1d2a55', shafts: 0 }, (put, win) => {
+      g.add(room(th, at0, { floor: null, half: 520, height: 520, wall: wallMat(tex.cinder(), 2, 0.85, '#b4ecff'), skirting: '#e8873a', outside: '#1d2a55', shafts: 0 }, (put, win) => {
         const back = awayFrom(win, 0);
         for (const a of [-360, -140, 80]) put(back, a, 0, 'metalshelf');
         put(awayFrom(win, 3), -120, 0, 'workbench');
         put(awayFrom(win, 3), -120, 200, 'pegboard');
+        put(awayFrom(win, 1), 60, 0, 'workbench');
+        put(awayFrom(win, 1), 60, 200, 'pegboard');
+        put(awayFrom(win, 1), -260, 0, 'metalshelf');
+        for (const a of [-390, 330]) put(awayFrom(win, 2), a, 0, 'metalshelf');
+        // The window wall, beside the sill.
+        put(win.wall, win.along + 330, 0, 'metalshelf');
+        // Somebody has hung up the Christmas lights.
+        for (const w of [0, 1, 2, 3]) for (const a of [-260, 260]) put(w, a, 215, 'fairylights', undefined, 6, 0.93);
         // The family car, nosed in to the garage.
         put(awayFrom(win, 2), 180, 0, 'carfront', '#c1121f');
       }));

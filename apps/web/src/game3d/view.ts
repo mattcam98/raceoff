@@ -1039,8 +1039,9 @@ export class GameView {
     const sp = clamp(Math.abs(k.speed) / k.params.maxSpeed, 0, 1.3);
     animateKart(rig, k, p, h, this.time, dt);
 
-    // Blinking while untouchable after a hit, slowly enough to be safe to look at; hidden while being carried back.
-    const blink = k.invuln > 0 && k.star === 0 && pulse(this.time, 2.5, this.fx.calm) > 0.5;
+    // Blinking while untouchable after a hit, slowly enough to be safe to look at and gone only a tenth of a second
+    // at a time, so nobody loses their kart; hidden while being carried back.
+    const blink = k.invuln > 0 && k.star === 0 && pulse(this.time, 2.5, this.fx.calm) > 0.85;
     rig.root.visible = !blink && !this.hidden.has(k.index);
     rig.rocket.visible = k.rocket > 0;
     // The gold of a Sugar Rush is put on by emitKart.

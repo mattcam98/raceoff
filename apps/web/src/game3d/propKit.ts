@@ -149,7 +149,8 @@ export function boxUV(geo: THREE.BufferGeometry, w: number, h: number, d: number
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 /** A box with rounded edges standing on y = 0; `faces` maps it onto one texture (see boxUV). */
-export function rbox(w: number, h: number, d: number, r: number, m: THREE.Material, faces?: BoxFaces, segs = 2) {
+export function rbox(w: number, h: number, d: number, r: number, m: THREE.Material, faces?: BoxFaces, segs = Math.max(w, h, d) > 30 ? 1 : 2) {
+  // Bigger than a kart by ten times is furniture across the room: one step of bevel, a third of the triangles.
   r = Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001);
   const g = new RoundedBoxGeometry(w, h, d, segs, Math.max(0.001, r));
   if (faces) boxUV(g, w, h, d, faces);

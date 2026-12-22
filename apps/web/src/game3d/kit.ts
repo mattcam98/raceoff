@@ -169,7 +169,7 @@ export function decal(w: number, d: number, m: Mat, y = 0.04) {
 
 /**
  * Merge every static mesh under `root` into as few meshes as possible. Plain
- * coloured materials of the same kind and finish share one mesh, their colours
+ * coloured materials share one mesh, their colour, roughness and metalness
  * carried per vertex; textured, transparent and glowing materials keep their
  * own. A scene of hundreds of little parts draws in a few dozen calls.
  */
@@ -183,18 +183,26 @@ export function bake(root: THREE.Object3D, name = 'baked'): THREE.Group {
   }
   const buckets = new Map<string, Bucket>();
   const keep: THREE.Object3D[] = [];
-  /** One shared vertex-coloured material per kind of finish, made for this bake only. */
+  /** Shared materials (one for each set of flags in userData, which karts use) that take colour and finish from the vertices, made for this bake only: one plain, one lacquered. */
   const shared = (m: THREE.MeshStandardMaterial): { key: string; make: () => THREE.Material } | null => {
-    if (m.map || m.transparent || m.emissiveIntensity * (m.emissive.r + m.emissive.g + m.emissive.b) > 0) return null;
+    if (m.map || m.normalMap || m.roughnessMap || m.transparent || m.emissiveIntensity * (m.emissive.r + m.emissive.g + m.emissive.b) > 0) return null;
     const coat = (m as THREE.MeshPhysicalMaterial).clearcoat ?? 0;
-    const key = `vc|${m.type}|${m.roughness}|${m.metalness}|${coat}|${m.flatShading ? 1 : 0}|${m.side}`;
+    const key = `vc|${m.type}|${coat}|${m.flatShading ? 1 : 0}|${m.side}|${JSON.stringify(m.userData)}`;
     return {
       key,
       make: () => {
-        // Same finish, colour carried per vertex instead.
         const c = m.clone();
         c.color.set('#ffffff');
         c.vertexColors = true;
+        // Nothing here is textured, so the uv holds roughness and metalness.
+        c.onBeforeCompile = (s) => {
+          s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vFinish;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = uv;');
+          s.fragmentShader = s.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec2 vFinish;')
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
+            .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;');
+        };
+        c.customProgramCacheKey = () => 'finish';
         return c;
       },
     };
@@ -214,13 +222,22 @@ export function bake(root: THREE.Object3D, name = 'baked'): THREE.Group {
     if (!g.attributes.normal) g.computeVertexNormals();
     const mat = m.material as THREE.MeshStandardMaterial;
     const sh = mat.isMeshStandardMaterial ? shared(mat) : null;
+    if (sh) {
+      const uv = new Float32Array(g.attributes.position.count * 2);
+      for (let i = 0; i < uv.length; i += 2) {
+        uv[i] = mat.roughness;
+        uv[i + 1] = mat.metalness;
+      }
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
     const key = sh ? sh.key : mat.uuid;
     let b = buckets.get(key);
     if (!b) {
       b = { material: sh ? sh.make() : mat, geos: [], cast: false, receive: false };
       buckets.set(key, b);
     }
-    b.geos.push({ g, color: sh ? mat.color : null });
+    // Kit models carry a colour each on the mesh (see propModels).
+    b.geos.push({ g, color: sh ? mat.color : (m.userData.tint ?? null) });
     b.cast ||= m.castShadow;
     b.receive ||= m.receiveShadow;
   };

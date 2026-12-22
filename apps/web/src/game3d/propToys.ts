@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { at, group, scaled } from './kit';
-import { type Builder, type Rect, chrome, extrude, glaze, matte, mesh, plastic, printed, rbox, roundRect, rubber, satin, sweep, topUV, turn, uvRect, v3 } from './propKit';
+import { type Builder, type Rect, chrome, extrude, glaze, glow, matte, mesh, plastic, printed, rbox, roundRect, rubber, satin, sweep, topUV, turn, uvRect, v3 } from './propKit';
 import { bumps, FONT, grain, painted, rand, speckle, text } from './propTextures';
 
 const LETTERS = 'ABCDEFGHJKLMNOPRSTUVWXYZ';
@@ -437,6 +437,17 @@ function robot() {
 }
 
 export const toys: Record<string, Builder> = {
+  /** A string of fairy lights at room scale, 560 long in four swags pinned at y = 0, glowing. */
+  fairylights: () => {
+    const g = group();
+    const lamps = [glow('#ffc45e', 2.6), glow('#ff6f5e', 2.2), glow('#6fd0ff', 2)];
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 32; i++) pts.push(v3(-280 + i * 17.5, -34 * Math.sin(((i % 8) / 8) * Math.PI), 0));
+    g.add(sweep(pts, 0.8, satin('#2c4a3a'), 64, 4));
+    for (const [i, p] of pts.entries()) g.add(at(mesh(new THREE.SphereGeometry(4.2, 6, 4).scale(1, 1.35, 1), lamps[i % 3], false), p.x, p.y - 6, p.z + 1));
+    return g;
+  },
+
   /** Wooden alphabet block, 6 cube (v: index for its letters). */
   block: (v) => alphaBlock(6, typeof v === 'number' ? v : 0),
 

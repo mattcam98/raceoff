@@ -12,12 +12,15 @@ import { garage } from './propGarage';
 import { garden } from './propGarden';
 import type { Builder } from './propKit';
 import { kitchen } from './propKitchen';
+import { modelled } from './propModels';
 import { toys } from './propToys';
 
 const LIBRARY: Record<string, Builder> = { ...kitchen, ...desk, ...bath, ...garden, ...toys, ...garage };
 
 /** Build a prop by kind. Unknown kinds become a small magenta cube so they show up in testing. */
 export function buildProp(kind: string, v?: string | number): THREE.Object3D {
+  const m = modelled(kind, v);
+  if (m) return m;
   const b = LIBRARY[kind];
   if (!b) return box(4, 4, 4, '#ff00ff');
   return b(v);

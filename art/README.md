@@ -14,7 +14,10 @@ writes `apps/web/public/models/char_zip.glb`, its textures (`_c` colour, `_n` no
 | `toy.py` | what all drivers share: eyes, lids, arms, joints, flocking |
 | `char_*.py` | drivers |
 | `kart_*.py`, `wheels.py` | karts |
-| `barriers.py` | track walls |
+| `barriers.py` | track walls; name the styles to make after `--` |
+| `kits.py` | what the prop kits share: many things on one set of textures, lettering, paint helpers |
+| `kit_trackside.py`, `kit_breakfast.py` | start gantry, arrow boards, bunting and crowd; the breakfast props |
+| `kit_props.py` | the signature props of the other five tracks; name the kits to make after `--` |
 
 ## The method
 

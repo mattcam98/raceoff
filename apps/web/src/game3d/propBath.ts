@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { at, group } from './kit';
+import { modelled } from './propModels';
 import { type Builder, BRASS, chrome, extrude, glass, glaze, matte, mesh, plastic, printed, rbox, roundRect, satin, spline, steel, sweep, turn, v3 } from './propKit';
 import { bumps, FONT, painted, rand, smallPrint, speckle, text } from './propTextures';
 
@@ -558,6 +559,21 @@ export const bath: Record<string, Builder> = {
     frame.holes.push(roundRect(104, 144, 8, new THREE.Path()));
     const g = group(at(extrude(frame, 6, 1.6, glaze('#f6f4ee'), { curve: 10 }), 0, 80, 0));
     g.add(at(mesh(new THREE.PlaneGeometry(106, 146), printed(mirrorSheen(), { rough: 0.05, metal: 0.7, emissive: 0.45 }), false), 0, 80, 3));
+    return g;
+  },
+
+  /** A white bathroom shelf at room scale, 260 long, back on z = 0: bottles, soap and a duck that is not racing. */
+  washshelf: () => {
+    const g = group(at(rbox(260, 6, 36, 2, glaze('#fbfaf5')), 0, -6, 18));
+    for (const x of [-95, 95]) g.add(at(rbox(4, 24, 4, 1.5, chrome()), x, -30, 2), at(rbox(4, 4, 28, 1.5, chrome()), x, -10, 16));
+    const row: [string, string, number, number, number][] = [
+      ['bottle', '#12a5a0', 2.6, -100, 0.2], ['bottle', '#ff7f8f', 2.2, -74, -0.3], ['bottle', '#ffcf33', 2.5, -50, 0.1], ['soap', '#fff3ec', 2.2, -8, 0.3], ['duck', '#ffcf33', 3.4, 42, 0.5], ['bottle', '#5bb8f0', 2.7, 88, 0], ['bottle', '#fff3ec', 2.1, 110, 0.4],
+    ];
+    for (const [kind, c, k, x, ry] of row) {
+      const o = modelled(kind, c, true) ?? bath[kind](c);
+      o.scale.multiplyScalar(k);
+      g.add(at(o, x, 0, 18, 0, ry, 0));
+    }
     return g;
   },
 };

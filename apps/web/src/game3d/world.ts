@@ -9,9 +9,11 @@ import { hazardAt, rightX, rightZ, SURF, type HazardState, type Track, type Trac
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { at, bake, ball, box, cone, cyl, decal, disposeTree, group, mat, slab } from './kit';
-import { model, toyMaterial, type Model } from './models';
+import { model, type Model } from './models';
 import { clutter } from './propClutter';
+import { kitMaterial } from './propModels';
 import { buildProp } from './props';
+import { gantry, trackside } from './propTrackside';
 import { roomUniforms } from './rooms';
 import { bumpFrom, roughFrom, withRelief } from './surface';
 import { tex } from './textures';
@@ -368,16 +370,20 @@ function wallSpots(track: Track, spacing: number): WallSpot[] {
   return spots;
 }
 
-/** How each modelled barrier repeats: metres between pieces, and which piece comes when. */
-const BARRIERS: Record<string, { spacing: number; pattern: string }> = {
+/** How each modelled barrier repeats: metres between pieces, which piece comes when, and what colours they take in turn. */
+export const BARRIERS: Record<string, { spacing: number; pattern: string; colors?: string[] }> = {
   sugar: { spacing: 2.92, pattern: 'aaab' },
+  pencil: { spacing: 8.2, pattern: 'a', colors: ['#ffc02e', '#f2452d', '#fff5e1', '#12a5a0', '#ffc02e', '#fff5e1', '#5bb8f0'] },
+  soap: { spacing: 3.28, pattern: 'aaaaab', colors: ['#fff3ec', '#ffa9b8', '#fff3ec', '#ffffff', '#ffa9b8', '#ffffff'] },
+  stone: { spacing: 2.84, pattern: 'abcadcbad' },
+  block: { spacing: 3.05, pattern: 'aaaab', colors: ['#f2452d', '#ffc02e', '#2f8fe0', '#4fb84a', '#ffffff'] },
+  tire: { spacing: 3.02, pattern: 'ababaa', colors: ['#ffffff', '#ff8a24', '#ffffff', '#fff5e1', '#ffffff', '#ffffff'] },
 };
 
-/** Modelled barriers: short runs, each instanced and with its own level of detail. */
+/** Modelled barriers: short runs, each merged into one mesh with its own levels of detail. */
 function modelledWalls(track: Track, style: string, m: Model): THREE.Object3D {
-  const { spacing, pattern } = BARRIERS[style];
-  const material = toyMaterial(m);
-  material.clearcoat = 0;
+  const { spacing, pattern, colors = ['#ffffff'] } = BARRIERS[style];
+  const material = kitMaterial(`wall_${style}`);
   const g = new THREE.Group();
   const spots = wallSpots(track, spacing);
   const RUN = 24;
@@ -392,20 +398,19 @@ function modelledWalls(track: Track, style: string, m: Model): THREE.Object3D {
       // Set by small hands: never quite in line, and turned end for end so no two neighbours match.
       tmpQ.setFromAxisAngle(UP, s.h + (r() - 0.5) * 0.09 + (r() < 0.5 ? Math.PI : 0));
       const k = 0.97 + r() * 0.06;
-      return { piece: pattern[(start + i) % pattern.length], m: new THREE.Matrix4().compose(tmpP.set(s.x - mid.x, s.y - mid.y, s.z - mid.z), tmpQ, tmpS.set(k, k, 1)) };
+      return { piece: pattern[(start + i) % pattern.length], color: tmpC.set(colors[(start + i) % colors.length]).toArray(), m: new THREE.Matrix4().compose(tmpP.set(s.x - mid.x, s.y - mid.y, s.z - mid.z), tmpQ, tmpS.set(k, k, 1)) };
     });
     for (const [level, dist] of [0, 45, 110].entries()) {
-      const level3d = new THREE.Group();
-      for (const piece of new Set(pattern)) {
-        const mine = places.filter((p) => p.piece === piece);
-        if (!mine.length) continue;
-        const inst = new THREE.InstancedMesh(m.pieces.get(piece)![level], material, mine.length);
-        mine.forEach((p, i) => inst.setMatrixAt(i, p.m));
-        inst.computeBoundingSphere();
-        inst.castShadow = inst.receiveShadow = true;
-        level3d.add(inst);
-      }
-      lod.addLevel(level3d, dist, 0.05);
+      const parts = places.map((p) => {
+        const geo = m.pieces.get(p.piece)![level].clone().applyMatrix4(p.m);
+        const n = geo.attributes.position.count;
+        const col = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) col.set(p.color, i * 3);
+        return geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      });
+      const mesh = new THREE.Mesh(mergeGeometries(parts), material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      lod.addLevel(mesh, dist, 0.05);
     }
     g.add(lod);
   }
@@ -450,6 +455,47 @@ function walls(track: Track, style: string): THREE.Object3D {
     }
   }
   return g;
+}
+
+/**
+ * Shadows do not care what a thing is made of: everything still under `roots` that casts one is joined into a
+ * single bare mesh (two, as some are seen from both sides) that only the shadow camera draws, and stops casting
+ * itself. Saves a draw per material and per stretch of wall in every frame.
+ */
+function shadowStandIns(roots: THREE.Object3D[]): THREE.Mesh[] {
+  const solid: THREE.BufferGeometry[] = [];
+  const thin: THREE.BufferGeometry[] = [];
+  const take = (o: THREE.Object3D) => {
+    const m = o as THREE.Mesh;
+    const lod = o as THREE.LOD;
+    if (lod.isLOD) {
+      // The plainest version is plenty for a shadow.
+      take(lod.levels[lod.levels.length - 1].object);
+      lod.traverse((c) => (c.castShadow = false));
+      return;
+    }
+    const material = m.material as THREE.Material;
+    if (m.isMesh && m.castShadow && !o.userData.dynamic && !(o as THREE.InstancedMesh).isInstancedMesh && !Array.isArray(material) && !material.alphaTest && !material.transparent) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', m.geometry.attributes.position.clone());
+      g.setIndex(m.geometry.index ? m.geometry.index.clone() : [...Array(m.geometry.attributes.position.count).keys()]);
+      (material.side === THREE.DoubleSide ? thin : solid).push(g.applyMatrix4(m.matrixWorld));
+      m.castShadow = false;
+    }
+    for (const c of o.children) take(c);
+  };
+  for (const r of roots) {
+    r.updateMatrixWorld(true);
+    take(r);
+  }
+  return [solid, thin].flatMap((list, i) => {
+    if (!list.length) return [];
+    const mesh = new THREE.Mesh(mergeGeometries(list), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: i ? THREE.DoubleSide : THREE.FrontSide }));
+    mesh.castShadow = true;
+    // The view draws the shadow map with the one camera that has every layer on; the cameras people see through leave some out.
+    mesh.layers.test = (l) => l.mask === -1;
+    return [mesh];
+  });
 }
 
 /** Extra walls are a simple low barrier. */
@@ -541,7 +587,27 @@ function startLine(track: Track): StartLine {
   const line = decal(w, 3, new THREE.MeshStandardMaterial({ map: tex.checker(10), roughness: 0.5 }), 0.12);
   line.receiveShadow = true;
   g.add(line);
-  // A gantry over the line: rounded posts on weighted feet, a banner, and the start lights.
+  const modelled = gantry(w);
+  const lampY = modelled?.lampY ?? 9.4;
+  if (modelled) g.add(modelled.obj);
+  else g.add(plainGantry(w));
+  const lamps: THREE.MeshStandardMaterial[] = [];
+  // On the side the grid is waiting on.
+  for (const x of [-1.7, 0, 1.7]) {
+    const m = new THREE.MeshStandardMaterial({ color: '#3a1010', emissive: '#ff2a1a', emissiveIntensity: 0, roughness: 0.2 });
+    lamps.push(m);
+    const lamp = at(ball(0.62, m, 16), x, lampY, 0.55);
+    lamp.userData.dynamic = true;
+    g.add(lamp);
+  }
+  g.position.set(s.x, s.y, s.z);
+  g.rotation.y = s.h + Math.PI;
+  return { obj: g, lamps };
+}
+
+/** The gantry's stand-in, for when its model did not load: rounded posts on weighted feet and a banner. */
+function plainGantry(w: number): THREE.Object3D {
+  const g = new THREE.Group();
   const postMat = mat('#e8eaf0', { shiny: 60 });
   const dark = mat('#2a2c36', { shiny: 30 });
   const half = w / 2 + 2.5;
@@ -555,17 +621,7 @@ function startLine(track: Track): StartLine {
   g.add(at(box(half * 2 + 1, 0.8, 0.8, new THREE.MeshStandardMaterial({ map: tex.checker(16), roughness: 0.5 })), 0, 13.2, 0));
   // Three lamps in a housing hung under the banner, facing the grid.
   g.add(at(slab(5.4, 1.8, 1.0, 0.4, dark), 0, 8.5, 0));
-  const lamps: THREE.MeshStandardMaterial[] = [];
-  for (const x of [-1.7, 0, 1.7]) {
-    const m = new THREE.MeshStandardMaterial({ color: '#3a1010', emissive: '#ff2a1a', emissiveIntensity: 0, roughness: 0.2 });
-    lamps.push(m);
-    const lamp = at(ball(0.62, m, 16), x, 9.4, -0.55);
-    lamp.userData.dynamic = true;
-    g.add(lamp);
-  }
-  g.position.set(s.x, s.y, s.z);
-  g.rotation.y = s.h + Math.PI;
-  return { obj: g, lamps };
+  return g;
 }
 
 // ---------------------------------------------------------------- zones
@@ -742,7 +798,7 @@ function buildHazard(track: Track, st: HazardState): HazardView {
   } else if (look === 'paint') {
     model = at(group(at(cyl(r, r, r * 1.8, mat('#c9ced6', { shiny: 90 }), 20), 0, -r * 0.9, 0), at(cyl(r * 1.01, r * 1.01, r, mat('#ffffff', { map: tex.label('PAINT', '#3d9bff', '#ffffff', 256, 64) }), 20), 0, -r * 0.5, 0)), 0, r, 0, 0, 0, Math.PI / 2);
   } else if (look === 'bathbomb') {
-    model = at(ball(r, mat('#ffafcc', { flat: true }), 14), 0, r, 0);
+    model = at(ball(r, mat('#ffffff', { map: tex.stripes('#ff9fc2', '#ffe3ee', 5) }), 24), 0, r, 0);
   } else if (look === 'football') {
     model = at(ball(r, mat('#ffffff', { map: tex.stripes('#ffffff', '#222222', 8), shiny: 40 }), 20), 0, r, 0);
   } else {
@@ -816,7 +872,8 @@ export function buildWorld(track: Track): World {
     stat.add(curbs(p, theme));
   }
   const barrier = model(`wall_${theme.wall}`);
-  if (barrier) dyn.add(modelledWalls(track, theme.wall, barrier));
+  const walls3d = barrier ? [modelledWalls(track, theme.wall, barrier)] : [];
+  if (barrier) dyn.add(...walls3d);
   else stat.add(walls(track, theme.wall));
   stat.add(extraWalls(track));
   stat.add(zones(track));
@@ -850,7 +907,7 @@ export function buildWorld(track: Track): World {
     if (prop.s) o.scale.setScalar(prop.s);
     stat.add(o);
   }
-  stat.add(clutter(track));
+  stat.add(clutter(track), trackside(track));
 
   // Train lines get their rails drawn.
   for (const h of track.hazards) {
@@ -893,6 +950,7 @@ export function buildWorld(track: Track): World {
     group.add(g);
   }
   group.add(dyn);
+  group.add(...shadowStandIns([baked, ...walls3d]));
 
   let disposed = false;
   return {

@@ -464,6 +464,23 @@ def emission(kind, dist=1.0):
     return m
 
 
+def weigh_uvs(me, weights):
+    """Scale each node's islands, so small things people see close up get a fair share of the texture."""
+    node = np.empty(len(me.vertices), np.float32)
+    me.attributes['node'].data.foreach_get('value', node)
+    loop = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get('vertex_index', loop)
+    uv = np.empty(len(me.loops) * 2, np.float32)
+    data = me.uv_layers.active.data
+    data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2) * np.array(weights, np.float32)[np.rint(node[loop]).astype(int)][:, None]
+    data.foreach_set('uv', uv.ravel())
+
+
+def halve(a):
+    return (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4
+
+
 def bake_pass(low, high, kind, size, material, extrude):
     img = bpy.data.images.new('bake', size, size, float_buffer=True, alpha=False)
     img.colorspace_settings.name = 'Non-Color'
@@ -595,10 +612,12 @@ LOOKS = {
 # ---------------------------------------------------------------- build
 
 
-def forge(name, parts, looks=None, size=1024, pivots=None, lods=(), extrude=None, meta=None, uv_margin=0.004, uv_angle=78):
+def forge(name, parts, looks=None, size=1024, pivots=None, lods=(), extrude=None, meta=None, uv_margin=0.004, uv_angle=78, density=None, ao_dist=None, half=()):
     """
     Build an asset. `pivots` gives each node's origin in game space (default 0,0,0).
     `lods` lists extra detail levels as fractions of the full triangle count.
+    `density` gives nodes more (or less) than their share of the texture. `half` names maps ('n', 'o') saved at half size.
+    `ao_dist` is how far occlusion looks; set it when the nodes are laid out apart.
     """
     t0 = time.time()
     looks = {**LOOKS, **(looks or {})}
@@ -614,6 +633,8 @@ def forge(name, parts, looks=None, size=1024, pivots=None, lods=(), extrude=None
         lo.data = hi.data.copy()
         bpy.context.collection.objects.link(lo)
         reduce(lo, part.tris)
+        if max(abs(a - b) / max(b, 1e-6) for a, b in zip(lo.dimensions, hi.dimensions)) > 0.12:
+            print(f'FORGE warning: {part.name} lost its outline when reduced to {part.tris}')
         drop_hidden(lo, [q2 for q2 in parts if q2 is not part and q2.f and q2.node == part.node], part.voxel * 1.6)
         set_int(lo, 'mat', keys.index(part.mat))
         set_int(lo, 'node', nodes.index(part.node))
@@ -632,6 +653,12 @@ def forge(name, parts, looks=None, size=1024, pivots=None, lods=(), extrude=None
     bpy.ops.uv.smart_project(angle_limit=math.radians(uv_angle), island_margin=0, area_weight=0.6, correct_aspect=True, scale_to_bounds=False)
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.average_islands_scale()
+    if density:
+        bpy.ops.object.mode_set(mode='OBJECT')
+        weigh_uvs(low.data, [density.get(n, 1.0) for n in nodes])
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(margin=uv_margin, rotate=True)
     bpy.ops.object.mode_set(mode='OBJECT')
     t1 = time.time()
@@ -649,7 +676,7 @@ def forge(name, parts, looks=None, size=1024, pivots=None, lods=(), extrude=None
     curv = bake_pass(low, high, 'EMIT', size, emission('Pointiness'), ext)[..., 0]
     s.cycles.samples = 4
     span = max(np.ptp(np.array([v.co[j] for v in low.data.vertices])) for j in range(3))
-    ao = bake_pass(low, high, 'EMIT', size, emission('Occlusion', span * 0.22), ext)[..., 0]
+    ao = bake_pass(low, high, 'EMIT', size, emission('Occlusion', ao_dist or span * 0.22), ext)[..., 0]
     if os.environ.get('FORGE_DEBUG'):
         for nm, a in (('P', P), ('N', N), ('ao', ao), ('curv', curv)):
             print('FORGE dbg', nm, np.percentile(a.reshape(-1, 3) if a.ndim > 2 else a.ravel(), [2, 50, 98], axis=0).round(3).tolist())
@@ -677,8 +704,8 @@ def forge(name, parts, looks=None, size=1024, pivots=None, lods=(), extrude=None
         base[w], orm[w], mask[w] = px['base'], np.stack([a, px['rough'], px['metal']], 1), px['mask']
         orm[w, 0] = 1 - L.ao * (1 - a) * 1.4
     save(f'{name}_c', srgb(base))
-    save(f'{name}_n', nrm, 94)
-    save(f'{name}_o', orm)
+    save(f'{name}_n', halve(nrm) if 'n' in half else nrm, 94)
+    save(f'{name}_o', halve(orm) if 'o' in half else orm)
     has_mask = mask.max() > 0.01
     if has_mask:
         save(f'{name}_m', mask[::2, ::2] if size > 512 else mask)

@@ -36,6 +36,8 @@ export interface RoomSpec {
   window: { w: number; h: number };
   /** How strong the shafts of light are: 0 for none (night). */
   shafts: number;
+  /** How high up the wall facing the window the sun lands; leave out for none. */
+  sunlit?: number;
 }
 
 const beamVert = /* glsl */ `
@@ -63,20 +65,22 @@ const beamFrag = /* glsl */ `
     gl_FragColor = vec4(uColor * uStrength * across * across * along, 1.0);
   }`;
 
-/** A shaft of light: the tube swept from a window pane along the sunlight to where it lands. */
-function beam(corners: THREE.Vector3[], dir: THREE.Vector3, length: number, color: THREE.Color, strength: number) {
-  const far = corners.map((c) => c.clone().addScaledVector(dir, length));
+/** Shafts of light: a tube swept from each window pane along the sunlight to where it lands. */
+function beams(panes: THREE.Vector3[][], dir: THREE.Vector3, length: number, color: THREE.Color, strength: number) {
   const pos: number[] = [];
   const uv: number[] = [];
   const fade: number[] = [];
-  for (let i = 0; i < 4; i++) {
-    const a = corners[i];
-    const b = corners[(i + 1) % 4];
-    const fa = far[i];
-    const fb = far[(i + 1) % 4];
-    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, fb.x, fb.y, fb.z, a.x, a.y, a.z, fb.x, fb.y, fb.z, fa.x, fa.y, fa.z);
-    uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
-    fade.push(1, 1, 0, 1, 0, 0);
+  for (const corners of panes) {
+    const far = corners.map((c) => c.clone().addScaledVector(dir, length));
+    for (let i = 0; i < 4; i++) {
+      const a = corners[i];
+      const b = corners[(i + 1) % 4];
+      const fa = far[i];
+      const fb = far[(i + 1) % 4];
+      pos.push(a.x, a.y, a.z, b.x, b.y, b.z, fb.x, fb.y, fb.z, a.x, a.y, a.z, fb.x, fb.y, fb.z, fa.x, fa.y, fa.z);
+      uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+      fade.push(1, 1, 0, 1, 0, 0);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -99,7 +103,7 @@ function beam(corners: THREE.Vector3[], dir: THREE.Vector3, length: number, colo
 }
 
 /** Dust motes drifting slowly in the light. */
-function motes(corners: THREE.Vector3[], dir: THREE.Vector3, length: number, count: number) {
+function motes(panes: THREE.Vector3[][], dir: THREE.Vector3, length: number, count: number) {
   const pos = new Float32Array(count * 3);
   const seed = new Float32Array(count);
   let s = 11;
@@ -108,6 +112,7 @@ function motes(corners: THREE.Vector3[], dir: THREE.Vector3, length: number, cou
     // A random point in the shaft: across the pane, then some way along the light.
     const u = r();
     const v = r();
+    const corners = panes[i % panes.length];
     const p = corners[0].clone().lerp(corners[1], u).lerp(corners[3].clone().lerp(corners[2], u), v);
     p.addScaledVector(dir, length * (0.05 + r() * 0.8));
     pos[i * 3] = p.x;
@@ -293,17 +298,18 @@ function socket(plate: THREE.Material, holes: THREE.Material) {
  * transparent mesh for the whole room, its darkness carried in vertex alpha. `spans` are each wall's stretches
  * clear of the window, in wall-local x; `m` places each wall.
  */
-function cornerShade(walls: THREE.Matrix4[], half: number, height: number, holes: ({ x0: number; x1: number } | null)[]) {
+function cornerShade(walls: THREE.Matrix4[], half: number, height: number, holes: ({ x0: number; x1: number } | null)[], sunlit: { wall: number; y: number; color: THREE.Color } | null) {
   const pos: number[] = [];
   const col: number[] = [];
   const v = new THREE.Vector3();
-  const quad = (m: THREE.Matrix4, x0: number, y0: number, x1: number, y1: number, a: [number, number, number, number]) => {
-    const corners: [number, number, number][] = [[x0, y0, a[0]], [x1, y0, a[1]], [x1, y1, a[2]], [x0, y1, a[3]]];
+  const black = new THREE.Color(0, 0, 0);
+  const quad = (m: THREE.Matrix4, x0: number, y0: number, x1: number, y1: number, a: [number, number, number, number], c = black, lean = 0) => {
+    const corners: [number, number, number][] = [[x0 + lean, y0, a[0]], [x1 + lean, y0, a[1]], [x1, y1, a[2]], [x0, y1, a[3]]];
     for (const i of [0, 1, 2, 0, 2, 3]) {
       const [x, y, al] = corners[i];
       v.set(x, y, 0.8).applyMatrix4(m);
       pos.push(v.x, v.y, v.z);
-      col.push(0, 0, 0, al);
+      col.push(c.r, c.g, c.b, al);
     }
   };
   const C = Math.min(90, half * 0.15);
@@ -320,10 +326,18 @@ function cornerShade(walls: THREE.Matrix4[], half: number, height: number, holes
       quad(m, a, 14, b, 60, [0.2, 0.2, 0, 0]);
     }
   });
+  // The window again, thrown across the far wall: four leaning panes of sun.
+  if (sunlit) {
+    const m = walls[sunlit.wall];
+    for (const [x, y] of [[-1, 1], [0, 1], [-1, 0], [0, 0]]) {
+      const x0 = half * 0.1 + x * 118 - y * 34;
+      quad(m, x0, sunlit.y + y * 98, x0 + 108, sunlit.y + y * 98 + 88, [0.34, 0.34, 0.42, 0.42], sunlit.color, 31);
+    }
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
-  const shade = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false }));
+  const shade = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
   shade.renderOrder = 1;
   return shade;
 }
@@ -428,7 +442,7 @@ export function buildRoom(spec: RoomSpec): Room {
     }
     g.add(wallGroup);
   });
-  g.add(cornerShade(wallMatrices, half, height, holeSpans));
+  g.add(cornerShade(wallMatrices, half, height, holeSpans, spec.sunlit === undefined ? null : { wall: (sunWall + 2) % 4, y: spec.sunlit, color: new THREE.Color(spec.sunColor) }));
   // Nothing built here can receive the sun's shadows (they would only cost the lookups); themes' dressing keeps its own.
   g.traverse((o) => (o.receiveShadow = false));
 
@@ -442,15 +456,15 @@ export function buildRoom(spec: RoomSpec): Room {
     const into = sun.clone().negate();
     const length = (winY + floorY - spec.aimY) / Math.max(0.2, -into.y) * 1.05;
     const color = new THREE.Color(spec.sunColor);
-    for (const [px, py] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const panes = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([px, py]) => {
       const pw = ww / 2 - 6;
       const ph = wh / 2 - 6;
       const ox = winX + px * (ww / 4);
       const oy = winY + py * (wh / 4);
-      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector3(ox + (a * pw) / 2, oy + (b * ph) / 2, 4).applyMatrix4(local.matrixWorld));
-      g.add(beam(corners, into, length, color, spec.shafts));
-      g.add(motes(corners, into, length, 70));
-    }
+      return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector3(ox + (a * pw) / 2, oy + (b * ph) / 2, 4).applyMatrix4(local.matrixWorld));
+    });
+    g.add(beams(panes, into, length, color, spec.shafts));
+    g.add(motes(panes, into, length, 280));
   }
   return g;
 }

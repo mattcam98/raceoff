@@ -18,13 +18,13 @@ export function environmentFor(renderer: THREE.WebGLRenderer, theme: Theme): THR
   const scene = new THREE.Scene();
   const c = (hex: string, k: number) => new THREE.Color(hex).multiplyScalar(k);
   const night = !!theme.night;
-  scene.background = c(theme.fog, night ? 0.08 : 0.5);
+  scene.background = c(theme.fog, night ? 0.35 : 0.5);
   const S = 20;
   // Floor and ceiling: light bouncing up off the floor is the colour of the floor.
-  const floor = panel(S * 2, S * 2, c(theme.hemi.ground, night ? 0.06 : 0.4));
+  const floor = panel(S * 2, S * 2, c(theme.hemi.ground, night ? 0.2 : 0.4));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -S * 0.5;
-  const ceiling = panel(S * 2, S * 2, c(theme.hemi.sky, night ? 0.06 : 0.75));
+  const ceiling = panel(S * 2, S * 2, c(theme.hemi.sky, night ? 0.25 : 0.75));
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = S;
   scene.add(floor, ceiling);
