@@ -232,6 +232,7 @@ export class Post {
   private width = 1;
   private height = 1;
   private dofOn = true;
+  private samples = 4;
   private dofStrength = 4;
   /** The passes that need the viewports' rectangles, listed once rather than every frame. */
   private rectsFor = [this.dofH, this.dofV, this.grade];
@@ -254,7 +255,7 @@ export class Post {
   private makeTarget() {
     const t = new THREE.WebGLRenderTarget(this.width, this.height, {
       type: THREE.HalfFloatType,
-      samples: this.dofOn ? 4 : 0,
+      samples: this.samples,
       depthTexture: new THREE.DepthTexture(this.width, this.height),
     });
     this.dofH.uniforms.tDepth.value = t.depthTexture;
@@ -282,11 +283,10 @@ export class Post {
     return { width: this.width, height: this.height, msaa: this.scene.samples, dof: this.dofVPass.enabled };
   }
 
-  /** Lower quality on slow machines: no depth of field, no multisampling. */
-  setQuality(high: boolean) {
-    this.dofOn = high;
-    this.remakeTarget();
-    this.applyDof();
+  /** Which costly effects to run. Takes hold at the next `setSize`, which remakes the buffers anyway. */
+  setEffects(dof: boolean, msaa: number) {
+    this.dofOn = dof;
+    this.samples = msaa;
   }
 
   setGrade(g: Grade) {

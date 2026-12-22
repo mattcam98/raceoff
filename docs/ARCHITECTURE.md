@@ -92,7 +92,9 @@ without anyone spending long behind a wall.
   Cameras: chase (one per player: it trails the slide in a drift, leans toward
   the inside, banks a little, dips on landings and widens on boosts; it comes in
   past any solid prop between it and the kart, watches a fall from the edge
-  rather than diving after it, and leaves out karts right in front of its lens),
+  rather than diving after it, leaves out karts right in front of its lens, and
+  rises to look over a wall rather than sit in it; with reduced motion it holds
+  still: no shake, roll, zoom or speed blur),
   shared table-top (framing the box round the players by the lens and the
   screen's shape), the intro (a crane round the whole table, then a swoop down
   behind the grid), and a cinematic orbit for the lobby's demo race, results and
@@ -101,14 +103,26 @@ without anyone spending long behind a wall.
   far room melts away, the miniature look), bloom for anything brighter than
   white (sparks, flames, lamps, windows), speed blur at the edges on boosts,
   vignette and a per-theme grade, which also does the Neutral tone mapping and
-  sRGB output and dithers after them. On a slow machine the view first lowers
-  its resolution, then drops depth of field, multisampling and moving shadows.
-  It learns the display's refresh first, so a 30 Hz TV is not taken for a slow
-  one, and waits a while after a step down before stepping back up. Every
-  shader a race can need is compiled while the track is built, not mid-race.
+  sRGB output and dithers after them. Every shader a race can need is compiled
+  while the track is built, not mid-race.
+- If the browser takes the WebGL context away, the view says so (`onLost`), the
+  race holds under a "Restoring picture" notice, and carries on when it is back.
+  A closed room gives its context back at once: a browser only keeps so many.
+- `lib/options.ts` keeps this TV's own options on the device (picture, camera
+  motion, volumes, mute); the pause menu and keys set them, the view and the
+  sound follow them.
+- `quality.ts` decides how good the picture is (no WebGL, so it is tested on its
+  own). Levels are budgets of real drawn pixels plus effects, and a slow machine
+  walks down them: resolution first, then depth of field, multisampling and
+  shadow size, and moving shadows last. A steady 24 to 48 Hz pace could be the
+  display's or a struggling machine's, so it is tried one level down and put back
+  if nothing got quicker. Quality comes back only at the start of a race, a level
+  at a time while the frames keep up, and a level that keeps failing is tried
+  less and less often. `options.set({ quality })` (`lib/options.ts`, kept on the
+  device) picks auto, low, medium, high or ultra; `view.quality` says what is on.
 - For measuring in a browser, `window.__RACEOFF_DIAG__()` reports the last
   frame's draw calls and triangles, frame-time percentiles, shader compiles,
-  buffer size, quality and the human karts. `?quality=high|low&pr=` (or the
+  buffer size, quality and the human karts. `?quality=low|medium|high|ultra&pr=` (or the
   `raceoff:quality` storage key) pins the quality; the `raceoff:test` storage
   key exposes the dev handle in production, so browser tests can switch on
   `director.autopilot`.

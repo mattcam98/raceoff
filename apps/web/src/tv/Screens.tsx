@@ -1,5 +1,7 @@
 import { CUPS, PLAYER_COLORS, PLAYER_LABELS, trackById, type RoomView, type Standing } from '@raceoff/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { TIERS } from '../game3d/quality';
+import { options, reducedMotion } from '../lib/options';
 import { formatTime } from '../ui/art';
 import { Icon } from '../ui/Icon';
 import { Face, Medal } from '../ui/Racer';
@@ -87,6 +89,46 @@ export function PauseMenu({ director }: { director: Director }) {
         <button className="btn btn--ghost" onClick={() => director.command('lobby')}>
           Quit to lobby
         </button>
+        <PauseOptions />
+      </div>
+    </div>
+  );
+}
+
+/** This TV's own options: they are kept on the device, whatever room it shows. */
+function PauseOptions() {
+  const o = useSyncExternalStore(options.subscribe, options.get);
+  return (
+    <div className="pause__options">
+      <Volume label="Volume" value={o.master} set={(master) => options.set({ master, muted: false })} />
+      <Volume label="Music" value={o.music} set={(music) => options.set({ music })} />
+      <Volume label="Effects" value={o.effects} set={(effects) => options.set({ effects })} />
+      <Choice label="Sound (M)" value={o.muted ? 'off' : 'on'} all={['on', 'off'] as const} pick={(v) => options.set({ muted: v === 'off' })} />
+      <Choice label="Camera motion" value={reducedMotion() ? 'reduced' : 'full'} all={['full', 'reduced'] as const} pick={(motion) => options.set({ motion })} />
+      <Choice label="Picture" value={o.quality} all={['auto', ...TIERS] as const} pick={(quality) => options.set({ quality })} />
+    </div>
+  );
+}
+
+function Volume({ label, value, set }: { label: string; value: number; set: (v: number) => void }) {
+  return (
+    <label className="pause__row">
+      <span>{label}</span>
+      <input type="range" min={0} max={100} step={5} value={Math.round(value * 100)} onChange={(e) => set(Number(e.target.value) / 100)} />
+    </label>
+  );
+}
+
+function Choice<T extends string>({ label, value, all, pick }: { label: string; value: T; all: readonly T[]; pick: (v: T) => void }) {
+  return (
+    <div className="pause__row">
+      <span>{label}</span>
+      <div className="seg" role="group" aria-label={label}>
+        {all.map((v) => (
+          <button key={v} aria-pressed={v === value} className={v === value ? 'is-on' : ''} onClick={() => pick(v)}>
+            {v[0].toUpperCase() + v.slice(1)}
+          </button>
+        ))}
       </div>
     </div>
   );

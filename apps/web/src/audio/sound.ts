@@ -10,7 +10,27 @@ let sfxBus: GainNode | null = null;
 let musicBus: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
 
-export const levels = { master: 0.8, music: 0.55, sfx: 0.9 };
+/** The mix with every volume at full. */
+const MIX = { master: 0.8, music: 0.55, sfx: 0.9 };
+let levels = MIX;
+
+export interface Volumes {
+  master: number;
+  music: number;
+  effects: number;
+  muted: boolean;
+}
+
+/** Bus gains for volumes of 0 to 1. Squared, as ears hear it: half way along the slider sounds about half as loud. */
+export function gains(v: Volumes) {
+  return { master: v.muted ? 0 : MIX.master * v.master ** 2, music: MIX.music * v.music ** 2, sfx: MIX.sfx * v.effects ** 2 };
+}
+
+let onState = () => {};
+/** Called whenever sound starts or stops being allowed: a browser can suspend it at any time. */
+export function watchAudio(fn: () => void) {
+  onState = fn;
+}
 
 /** Browsers only start audio after a gesture: call this from a click or tap. */
 export function unlockAudio(): Promise<void> {
@@ -18,6 +38,7 @@ export function unlockAudio(): Promise<void> {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return Promise.resolve();
     ctx = new Ctor({ latencyHint: 'interactive' });
+    ctx.onstatechange = () => onState();
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.knee.value = 10;
@@ -43,8 +64,8 @@ export function unlockAudio(): Promise<void> {
 export const audioReady = () => ctx?.state === 'running';
 export const audio = () => (ctx && musicBus && sfxBus && noiseBuf ? { ctx, music: musicBus, sfx: sfxBus, noise: noiseBuf } : null);
 
-export function setLevels(next: Partial<typeof levels>) {
-  Object.assign(levels, next);
+export function setVolumes(v: Volumes) {
+  levels = gains(v);
   if (!ctx) return;
   master!.gain.setTargetAtTime(levels.master, ctx.currentTime, 0.05);
   musicBus!.gain.setTargetAtTime(levels.music, ctx.currentTime, 0.05);

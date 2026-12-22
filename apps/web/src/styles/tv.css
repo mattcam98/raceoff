@@ -85,6 +85,13 @@
   transform: translateX(50%);
   flex-direction: row;
 }
+/* Three views: the right edge is where the second player's place number is, so into the spare quarter's corner. */
+.tv__hud:has(> .hud:not([hidden]) > .hud-tower[data-layout='spare']) ~ .tv__corner {
+  top: auto;
+  bottom: 12px;
+  transform: none;
+  flex-direction: row;
+}
 .tv__corner.is-idle {
   opacity: 0;
   pointer-events: none;
@@ -98,6 +105,16 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
+}
+/* There is no picture behind it, and it covers the pause menu. */
+.tv__restoring {
+  z-index: 55;
+  background: #0b0e26;
+}
+.tv__restoring h2,
+.tv__restoring p {
+  margin: 0;
+  max-width: 24em;
 }
 
 /* ---------------------------------------------------------------- lobby */

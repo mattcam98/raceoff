@@ -10,17 +10,21 @@ import { clamp, colliderDistance, damp, fwdX, fwdZ, lerp, rightX, rightZ, wrapAn
 import { Fx } from './fx';
 import { emitEvent, emitKart } from './fxKart';
 import { environmentFor } from './env';
+import { chaseFeel } from './feel';
 import { disposeTree, mat } from './kit';
 import { headlightTexture } from './fxTextures';
 import { ItemsView } from './items3d';
 import { animateKart } from './kartAnim';
 import { buildKart, shieldUniforms, type KartRig } from './kartModel';
+import { overWalls } from './overWalls';
 import { Post, type PostView } from './post';
+import { Quality, TIERS, type QualityMode } from './quality';
 import { roomUniforms } from './rooms';
 import { Skids } from './skids';
 import { tex } from './textures';
 import type { Theme } from './themes';
 import { buildWorld, type World } from './world';
+import { options, reducedMotion } from '../lib/options';
 
 export type CameraMode = 'chase' | 'intro' | 'cinema' | 'podium';
 export type Layout = 'split' | 'shared' | 'cinema';
@@ -90,13 +94,13 @@ const SHADOW_TEXEL = 0.1;
 const MAX_SHADOW = 4096;
 /** Ways up to try for the shadow camera; the sun is never straight overhead, so none is along its view. */
 const SHADOW_UPS = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 1).normalize(), new THREE.Vector3(1, 0, -1).normalize()];
-/** Most pixels the scene is drawn at, before a slow machine asks for fewer: 4K screens start near 1440p. */
-const MAX_PIXELS = 3.7e6;
+/** How long the lobby's track choice has to rest before its world is built. */
+const BROWSE_MS = 300;
 /** Wraps the shield's clock where its sin(uTime * 3) comes round seamlessly. */
 const SHIELD_PERIOD = 32 * Math.PI;
 
-/** `?quality=high|low&pr=1` (or the same in localStorage 'raceoff:quality', which survives /tv's redirect) pins quality. */
-function qualityPin(): { quality: 'high' | 'low' | null; pr: number | null } {
+/** `?quality=low|medium|high|ultra&pr=1` (or the same in localStorage 'raceoff:quality', which survives /tv's redirect) pins quality. */
+function qualityPin(): { quality: QualityMode | null; pr: number | null } {
   let q: URLSearchParams | null = null;
   try {
     const url = new URLSearchParams(location.search);
@@ -109,9 +113,9 @@ function qualityPin(): { quality: 'high' | 'low' | null; pr: number | null } {
     // No storage (a private window): nothing pinned.
   }
   if (!q) return { quality: null, pr: null };
-  const quality = q.get('quality');
+  const quality = TIERS.find((t) => t === q.get('quality')) ?? null;
   const pr = Number(q.get('pr'));
-  return { quality: quality === 'high' || quality === 'low' ? quality : null, pr: pr > 0 && pr <= 3 ? pr : null };
+  return { quality, pr: pr > 0 && pr <= 3 ? pr : null };
 }
 
 /** Value at fraction `f` of an ascending list. */
@@ -126,14 +130,17 @@ export class GameView {
   private post: Post;
   private envTarget: THREE.WebGLRenderTarget | null = null;
   private postViews: PostView[] = [];
-  /** Slow machines lose depth of field and multisampling once lowering the resolution is not enough. */
-  private highQuality = true;
+  /** The picture's quality now: read `mode`, `level` and `index`; to change it, `options.set({ quality })`. */
+  readonly quality = new Quality();
   private world: World | null = null;
   private items: ItemsView | null = null;
   private rigs: KartRig[] = [];
   /** Each kart's drift spark level last frame, to burst when it goes up. */
   private sparkLevels: number[] = [];
   private race: Race | null = null;
+  /** Showing the lobby's demo race, and the timer for the track being browsed to. */
+  private lobby = false;
+  private browsing: number | undefined;
   private track: Track | null = null;
   readonly fx = new Fx();
   readonly skids = new Skids();
@@ -152,16 +159,8 @@ export class GameView {
   private width = 1;
   private height = 1;
   private pixelRatio = 1;
-  private frameTimes: number[] = [];
   /** Pinned by the URL: no adapting. */
   private pin = qualityPin();
-  /** The display's own frame interval, once seen: a 30 Hz screen's steady 33 ms is not a struggling machine. */
-  private refreshMs = Infinity;
-  /** No stepping the resolution back up until then (performance.now()), after it had to come down. */
-  private holdUntil = 0;
-  /** A resolution stepped down from twice is not tried again: no see-sawing between two sizes. */
-  private ceiling = Infinity;
-  private downFrom = new Map<number, number>();
   /** The last few hundred frame intervals and their compile counts, for diag(). */
   private ring = new Float32Array(240);
   private ringN = 0;
@@ -171,6 +170,11 @@ export class GameView {
   private compileFrames = 0;
   private lastCompileFrame = -1;
   private shadowTexel = 0;
+  /** The table's width and height as the sun sees it, metres. */
+  private shadowExtent = [100, 100];
+  /** Meshes stopped from casting on slow machines, to put back if quality returns. */
+  private stilled = new Set<THREE.Object3D>();
+  private unsubscribe: () => void;
   private shadowDrawn = false;
   /** Night: the pools of light ahead of every kart, one instanced draw. */
   private headlights: THREE.InstancedMesh | null = null;
@@ -182,10 +186,19 @@ export class GameView {
   private shadowsDirty = true;
   /** Resize before the next frame is drawn. */
   private sizeDirty = false;
+  /** The graphics context is gone (a driver reset, a GPU crash): nothing can be drawn until the browser gives it back. */
+  lost = false;
+  onLost: (lost: boolean) => void = () => {};
+  private onContextLost = () => {
+    this.lost = true;
+    this.onLost(true);
+  };
   private onContextRestored = () => {
     this.shadowsDirty = true;
     // The room's reflections were baked on the GPU and went with the context: without this the scene goes dark.
     if (this.world) this.bakeEnvironment(this.world.theme);
+    this.lost = false;
+    this.onLost(false);
   };
   private confettiT = 0;
   /** Fired when the viewport layout changes, so the HUD can follow. */
@@ -206,7 +219,7 @@ export class GameView {
     this.renderer.info.autoReset = false;
     // The shadow map is drawn only when the scene changes; a restored context starts with it empty.
     canvas.addEventListener('webglcontextrestored', this.onContextRestored);
-    this.pixelRatio = this.pin.pr ?? Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.addEventListener('webglcontextlost', this.onContextLost);
     // Matrices are brought up to date once a frame, not once per viewport.
     this.scene.matrixWorldAutoUpdate = false;
     this.overview.layers.mask = ALL_BUT_TAGS;
@@ -221,14 +234,31 @@ export class GameView {
     // Soft-edged shadows, like a window's light rather than a spotlight's.
     this.sun.shadow.radius = 3;
     this.scene.add(this.hemi, this.sun, this.sun.target, this.fx.group, this.skids.mesh);
+    // A pinned resolution is there to be measured: nothing adapts under it.
+    const pickQuality = () => {
+      this.quality.setMode(this.pin.quality ?? (this.pin.pr ? 'high' : options.get().quality));
+      this.sizeDirty = true;
+    };
+    pickQuality();
+    this.unsubscribe = options.subscribe(pickQuality);
     this.applySize();
-    if (this.pin.quality === 'low') this.dropQuality();
   }
 
   // ---------------------------------------------------------------- setup
 
-  /** Swap in a race on a track. `viewers` are the kart indexes that get a viewport. */
+  /**
+   * Swap in a race on a track. `viewers` are the kart indexes that get a viewport. Building a track's world holds
+   * everything up for a second or so, so while someone flicks through the lobby's tracks it waits until they stop.
+   */
   setRace(race: Race, viewers: number[], layout: Layout) {
+    window.clearTimeout(this.browsing);
+    const lobby = layout === 'cinema' && !viewers.length;
+    if (lobby && this.lobby && this.track !== race.track) this.browsing = window.setTimeout(() => this.swapRace(race, viewers, layout), BROWSE_MS);
+    else this.swapRace(race, viewers, layout);
+    this.lobby = lobby;
+  }
+
+  private swapRace(race: Race, viewers: number[], layout: Layout) {
     const track = race.track;
     // The outgoing race's models are freed only after the new ones are compiled: their shader programs stay alive
     // meanwhile, so whatever the new race shares with the old is not compiled all over again.
@@ -325,7 +355,10 @@ export class GameView {
       return rig;
     });
     this.sparkLevels = race.karts.map(() => 0);
-    if (!this.highQuality) this.movingShadows(false);
+    // Put back what the last race stilled (the track may be the same one), then still this race's if need be.
+    this.movingShadows(true);
+    this.movingShadows(this.quality.level.moving);
+    if (viewers.length || layout !== 'cinema') this.quality.raceStart();
     this.fx.clear();
     this.skids.clear();
     this.layout = layout;
@@ -386,9 +419,16 @@ export class GameView {
     cam.near = 10;
     cam.far = 900;
     cam.updateProjectionMatrix();
-    const size = (extent: number) => Math.min(MAX_SHADOW, Math.max(512, Math.ceil(extent / SHADOW_TEXEL / 64) * 64));
-    this.sun.shadow.mapSize.set(size(maxX - minX), size(maxY - minY));
-    this.shadowTexel = Math.max((maxX - minX) / this.sun.shadow.mapSize.x, (maxY - minY) / this.sun.shadow.mapSize.y);
+    this.shadowExtent = [maxX - minX, maxY - minY];
+    this.sizeShadow();
+  }
+
+  private sizeShadow() {
+    const [w, h] = this.shadowExtent;
+    const size = (extent: number) => Math.min(MAX_SHADOW, Math.max(512, Math.ceil(extent / SHADOW_TEXEL / 64) * 64)) * this.quality.level.shadow;
+    this.sun.shadow.mapSize.set(size(w), size(h));
+    this.shadowTexel = Math.max(w / this.sun.shadow.mapSize.x, h / this.sun.shadow.mapSize.y);
+    this.shadowsDirty = true;
   }
 
   private bakeEnvironment(th: Theme) {
@@ -472,29 +512,31 @@ export class GameView {
     const post = this.post.state;
     return {
       calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures,
-      programs: programs?.length ?? 0, pixelRatio: this.pixelRatio, highQuality: this.highQuality, viewports: this.rects.length,
+      programs: programs?.length ?? 0, pixelRatio: this.pixelRatio, viewports: this.rects.length,
       frameMs: { n, p50: pct(frames, 0.5), p95: pct(frames, 0.95), max: pct(frames, 1), over50: frames.filter((x) => x > 50).length },
       compiles: { total: this.compiledTotal, frames: this.compileFrames, lastFrame: this.lastCompileFrame, frame: this.frameNo },
       buffer: `${post.width}x${post.height}`, msaa: post.msaa, dof: post.dof,
       shadow: { size: `${this.sun.shadow.mapSize.x}x${this.sun.shadow.mapSize.y}`, texelCm: +(this.shadowTexel * 100).toFixed(1), drawn: this.shadowDrawn },
-      refreshMs: Number.isFinite(this.refreshMs) ? +this.refreshMs.toFixed(1) : null, pinned: !!(this.pin.quality || this.pin.pr),
+      quality: { mode: this.quality.mode, tier: this.quality.level.tier, level: this.quality.index, pinned: !!(this.pin.quality || this.pin.pr) },
+      refreshMs: Number.isFinite(this.quality.refreshMs) ? +this.quality.refreshMs.toFixed(1) : null,
     };
-  }
-
-  /** The last resort for slow machines (and headless tests): no depth of field, multisampling or moving shadows. */
-  dropQuality() {
-    this.highQuality = false;
-    this.post.setQuality(false);
-    this.movingShadows(false);
   }
 
   /** A shadow map drawn once cannot hold moving things: on slow machines, karts and hazards stop casting. */
   private movingShadows(on: boolean) {
-    for (const r of this.rigs) r.root.traverse((o) => (o.castShadow &&= on));
-    this.items?.group.traverse((o) => (o.castShadow &&= on));
-    this.world?.group.traverse((o) => {
-      if (!o.userData.static) o.castShadow &&= on;
-    });
+    if (on) {
+      for (const o of this.stilled) o.castShadow = true;
+      this.stilled.clear();
+    } else {
+      const still = (o: THREE.Object3D) => {
+        if (!o.castShadow || o.userData.static) return;
+        o.castShadow = false;
+        this.stilled.add(o);
+      };
+      for (const r of this.rigs) r.root.traverse(still);
+      this.items?.group.traverse(still);
+      this.world?.group.traverse(still);
+    }
     this.shadowsDirty = true;
   }
 
@@ -518,7 +560,12 @@ export class GameView {
     const h = Math.max(1, this.canvas.clientHeight);
     this.width = w;
     this.height = h;
-    if (!this.pin.pr) this.pixelRatio = Math.min(this.pixelRatio, this.maxRatio());
+    const level = this.quality.level;
+    this.quality.setScreen(w, h, window.devicePixelRatio || 1);
+    this.pixelRatio = this.pin.pr ?? this.quality.ratio();
+    this.sizeShadow();
+    this.movingShadows(level.moving);
+    this.post.setEffects(level.dof, level.msaa);
     roomUniforms.uPixelRatio.value = this.pixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
@@ -600,6 +647,7 @@ export class GameView {
 
   render(alpha: number, dt: number) {
     this.time += dt;
+    if (this.lost) return;
     this.renderer.info.reset();
     if (this.sizeDirty) this.applySize();
     const race = this.race;
@@ -619,12 +667,12 @@ export class GameView {
     if (this.headlights) this.headlights.instanceMatrix.needsUpdate = true;
     this.scene.updateMatrixWorld();
 
-    // The sun's shadows are drawn once per frame, shared by every viewport. three draws the map with the first
+    // The sun's shadows are drawn once per frame (not while paused: nothing moves), shared by every viewport. three draws the map with the first
     // render's camera and skips what that camera's layers leave out, so a chase camera hiding a kart at its lens
     // would take that kart's shadow out of every view: it is drawn on its own, by a camera that sees every layer
     // and looks at nothing (only the shadow pass costs anything).
     this.post.begin();
-    const shadows = this.shadowsDirty || this.highQuality;
+    const shadows = this.shadowsDirty || (this.quality.level.moving && dt > 0);
     if (shadows) {
       this.post.viewport(ONE_PIXEL);
       this.renderer.shadowMap.needsUpdate = true;
@@ -656,7 +704,7 @@ export class GameView {
     }
     this.post.end(views, this.time);
     this.count(dt);
-    this.adapt(dt);
+    if (!document.hidden && this.quality.frame(dt * 1000)) this.sizeDirty = true;
   }
 
   /**
@@ -702,51 +750,6 @@ export class GameView {
     this.lastPrograms = programs;
   }
 
-  /** The most the resolution may be: the screen's own, up to 1.5, and no more than MAX_PIXELS in all. */
-  private maxRatio() {
-    const area = Math.max(1, this.canvas.clientWidth * this.canvas.clientHeight);
-    return Math.max(0.5, Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(MAX_PIXELS / area)));
-  }
-
-  /**
-   * Keep the frame rate up on slower machines by rendering at a lower resolution. It goes by the time between
-   * frames, not the time spent drawing, because a struggling graphics card shows up there and not here.
-   */
-  private adapt(dt: number) {
-    if (this.pin.quality || this.pin.pr || dt <= 0 || document.hidden) return;
-    this.frameTimes.push(dt * 1000);
-    if (this.frameTimes.length < 60) return;
-    const sorted = [...this.frameTimes].sort((a, b) => a - b);
-    // The median, so one hitch (a tab switch, a garbage collection) does not count.
-    const typical = sorted[Math.floor(sorted.length / 2)];
-    this.frameTimes = [];
-    // Frames all alike to within a millisecond or so are keeping the display's pace, whatever it is. The quickest
-    // such pace seen is the display's: a 30 Hz screen never shows anything quicker than 33 ms, and is not slow.
-    // (A machine that has never once kept up at 60 Hz looks the same, and is left at a steady 30 rather than blurred.)
-    if (sorted[54] - sorted[6] < 1.5) this.refreshMs = Math.min(this.refreshMs, typical);
-    const budget = Number.isFinite(this.refreshMs) ? Math.max(this.refreshMs, 16.4) : 1000 / 60;
-    const slow = typical > budget * 1.25;
-    const quick = typical < budget * 1.05;
-    const max = Math.min(this.maxRatio(), this.ceiling);
-    const now = performance.now();
-    let next = this.pixelRatio;
-    if (slow && this.pixelRatio <= 0.75 && this.highQuality) return this.dropQuality();
-    if (slow && this.pixelRatio > 0.6) next = Math.max(0.6, this.pixelRatio - 0.15);
-    else if (quick && this.pixelRatio < max - 0.001 && now > this.holdUntil) next = Math.min(max, this.pixelRatio + 0.15);
-    if (next < this.pixelRatio) {
-      // Hold the lower size a while; one stepped down from twice is not tried again.
-      this.holdUntil = now + 10000;
-      const key = Math.round(this.pixelRatio * 100);
-      const times = (this.downFrom.get(key) ?? 0) + 1;
-      this.downFrom.set(key, times);
-      if (times >= 2) this.ceiling = Math.min(this.ceiling, next);
-    }
-    if (next !== this.pixelRatio) {
-      this.pixelRatio = next;
-      this.resize();
-    }
-  }
-
   private cameraFor(r: ViewportRect, dt: number): THREE.PerspectiveCamera {
     if (r.kart >= 0) {
       const c = this.chases.find((c) => c.kart === r.kart)!;
@@ -782,8 +785,8 @@ export class GameView {
     }
     const sp = clamp(Math.max(0, k.speed) / k.params.maxSpeed, 0, 1.6);
     const boost = k.boost > 0 || k.rocket > 0;
-    // Faster pulls the camera back and up a touch; a boost pulls it further, so the kart surges away from it.
-    const dist = 4.9 + sp * 0.9 + (boost ? 0.9 : 0) + (k.rocket > 0 ? 0.8 : 0);
+    const feel = chaseFeel(sp, boost, k.rocket > 0, reducedMotion());
+    const dist = feel.dist;
     const height = 2.6 + sp * 0.45;
     // A drift's hop is a little bounce under a steady camera: hold the height of the ground through it, so the
     // view does not bob on every drift. Real jumps are followed as before.
@@ -801,6 +804,10 @@ export class GameView {
       want.z = kp.z + (want.z - kp.z) * c.reach;
       want.y += (1 - c.reach) * 1.8;
     }
+    // A wall in the way, or the lens in one: rise and look over it.
+    const over = overWalls(this.track!.query((kp.x + want.x) / 2, (kp.z + want.z) / 2, dist / 2 + 2, (nearBuf.length = 0, nearBuf)), kp.x, kp.z, want.x, want.z, k.groundY);
+    const lifted = over > want.y;
+    if (lifted) want.y = over;
     // Off the edge: the camera stays at the edge and watches the kart drop, rather than diving after it into the
     // table (or the bath) and showing their insides. The lift back up brings it along again.
     if (k.grounded && k.respawnT === 0) c.edgeY = kp.y;
@@ -812,7 +819,7 @@ export class GameView {
     }
     c.pos.x = damp(c.pos.x, want.x, 12, dt);
     c.pos.z = damp(c.pos.z, want.z, 12, dt);
-    c.pos.y = damp(c.pos.y, want.y, 6, dt);
+    c.pos.y = damp(c.pos.y, want.y, lifted ? 12 : 6, dt);
     // Look a little ahead, and into the corner while drifting, so the way out of the bend is in view.
     const lookAhead = 3.5 + sp * 1.5;
     const inside = k.driftDir * 1.3;
@@ -821,9 +828,7 @@ export class GameView {
       damp(c.look.y, baseY + 1.45, 8, dt),
       damp(c.look.z, kp.z + Math.cos(c.heading) * lookAhead + rightZ(c.heading) * inside, 14, dt),
     );
-    // Field of view widens with speed, and kicks out on a boost then settles: the rush of speed.
-    const fovWant = 58 + sp * 6 + (boost ? 8 : 0) + (k.rocket > 0 ? 5 : 0);
-    c.fov = damp(c.fov, fovWant, fovWant > c.fov ? 7 : 2.5, dt);
+    c.fov = damp(c.fov, feel.fov, feel.fov > c.fov ? 7 : 2.5, dt);
     c.camera.fov = c.fov;
     // A spring for dips from landings and hits.
     if (dt > 0) {
@@ -831,10 +836,10 @@ export class GameView {
       c.dip += c.dipV * dt;
     }
     c.camera.position.copy(c.pos);
-    c.camera.position.y += c.dip * 0.12;
+    c.camera.position.y += c.dip * 0.12 * feel.sway;
     if (c.shake > 0 && dt > 0) {
       c.shake = Math.max(0, c.shake - dt * 1.8);
-      const s = c.shake * c.shake * 0.8;
+      const s = c.shake * c.shake * 0.8 * feel.sway;
       c.camera.position.x += (Math.random() - 0.5) * s;
       c.camera.position.y += (Math.random() - 0.5) * s;
     }
@@ -842,13 +847,13 @@ export class GameView {
     // Bank gently into turns, by how fast the camera is swinging round.
     const swing = dt > 0 ? wrapAngle(c.heading - before) / dt : 0;
     c.roll = damp(c.roll, clamp(swing * 0.03, -0.07, 0.07), 5, dt);
-    c.camera.rotateZ(c.roll);
-    c.blur = damp(c.blur, k.rocket > 0 ? 1 : boost ? 0.6 : clamp((sp - 1) * 2, 0, 0.4), boost ? 8 : 3, dt);
+    c.camera.rotateZ(c.roll * feel.sway);
+    c.blur = damp(c.blur, feel.blur, boost ? 8 : 3, dt);
   }
 
   /**
    * The share of the line from the kart to where its camera wants to be that is clear of solid props. Walls are
-   * low and left out; props have no height in the physics, so any of them counts as tall enough to hide a kart.
+   * low and looked over instead (overWalls); props have no height in the physics, so any of them counts as tall enough to hide a kart.
    */
   private clearReach(x0: number, z0: number, x1: number, z1: number) {
     const near = this.track!.query((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 1, (nearBuf.length = 0, nearBuf));
@@ -934,7 +939,9 @@ export class GameView {
     const track = this.track!;
     this.introT += dt;
     const T = 4.2;
-    const t = clamp(this.introT / T, 0, 1);
+    let t = clamp(this.introT / T, 0, 1);
+    // Reduced motion: two still pictures with a cut between them, no crane and no swoop.
+    if (reducedMotion()) t = t < 0.55 ? 0 : 1;
     const smooth = (x: number) => x * x * x * (x * (x * 6 - 15) + 10);
     const b = track.bounds;
     const cx = (b.minX + b.maxX) / 2;
@@ -1076,7 +1083,10 @@ export class GameView {
   }
 
   dispose() {
+    window.clearTimeout(this.browsing);
+    this.unsubscribe();
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
+    this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
     this.world?.dispose();
     this.items?.dispose();
     for (const r of this.rigs) disposeTree(r.root);
@@ -1086,7 +1096,13 @@ export class GameView {
       this.headlights.geometry.dispose();
       (this.headlights.material as THREE.Material).dispose();
     }
+    this.sun.dispose();
     this.post.dispose();
     this.renderer.dispose();
+    // A browser keeps only so many contexts (16 in Chrome) and is slow to collect them, so hand this one back.
+    // Not if the canvas is staying: React's development double-mount, or another room in the same view, reuses it.
+    window.setTimeout(() => {
+      if (!this.canvas.isConnected) this.renderer.forceContextLoss();
+    });
   }
 }
