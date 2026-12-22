@@ -109,6 +109,8 @@ export class Director {
   private finalLapPlayed = false;
   /** Seconds in this phase. */
   private phaseT = 0;
+  /** When this phase began, by the clock. */
+  private phaseAt = 0;
   private acc = 0;
   private last = 0;
   private raf = 0;
@@ -180,7 +182,10 @@ export class Director {
   };
   getState = () => this.state;
   private set(patch: Partial<DirectorState>) {
-    if (patch.phase && patch.phase !== this.state.phase) this.phaseT = 0;
+    if (patch.phase && patch.phase !== this.state.phase) {
+      this.phaseT = 0;
+      this.phaseAt = performance.now();
+    }
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((fn) => fn());
   }
@@ -270,7 +275,7 @@ export class Director {
     const { phase, raceIndex } = this.state;
     // Pausing and resuming mean the same wherever they arrive.
     if (cmd !== 'pause' && cmd !== 'resume' && when && (when.phase !== phase || when.raceIndex !== raceIndex)) return;
-    if ((phase === 'results' || phase === 'standings' || phase === 'podium') && this.phaseT < TAP_GUARD) return;
+    if ((phase === 'results' || phase === 'standings' || phase === 'podium') && performance.now() - this.phaseAt < TAP_GUARD * 1000) return;
     this.command(cmd, pid);
   }
 

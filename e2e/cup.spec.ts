@@ -18,13 +18,17 @@ test('a cup from the first race to the podium and back to the lobby', async ({ r
     await expect(tv.getByRole('listitem').filter({ hasText: 'Ann' })).toBeVisible();
     await expect(bob.getByText(/^You came/)).toBeVisible();
 
+    // A new screen ignores taps for its first moment, so a double tap does not skip it.
+    await tv.waitForTimeout(700);
     await ann.getByRole('button', { name: 'Next' }).click();
     await expect(tv.getByText(`After race ${race} of 3`)).toBeVisible();
     await expect(bob.getByText('Cup standings')).toBeVisible();
+    await tv.waitForTimeout(700);
     await ann.getByRole('button', { name: race < 3 ? 'Next' : 'Trophies!' }).click();
   }
 
   await expect(tv.getByText(/champion|takes the/)).toBeVisible();
+  await tv.waitForTimeout(700);
   await tv.getByRole('button', { name: 'Back to lobby' }).click();
   await expect(tv.getByRole('button', { name: /^Start/ })).toBeVisible();
   await expect(ann.getByRole('button', { name: 'Ready', exact: true })).toBeVisible();

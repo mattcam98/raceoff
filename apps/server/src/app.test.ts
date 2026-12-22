@@ -1,4 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { IDLE_STATUS, type AdminView, type ClientToServerEvents, type GameStatus, type RecordsView, type RelayedInput, type RoomView, type ServerToClientEvents } from '@raceoff/shared';
 import { io as connect, type Socket } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -473,10 +476,10 @@ describe('limits', () => {
   });
 
   it('rate-limits looking room codes up', async () => {
-    const statuses: number[] = [];
-    for (let i = 0; i < 25; i++) statuses.push((await fetch(`${base}/api/rooms/ZZZZ`, { headers: { 'x-forwarded-for': '10.8.0.1' } })).status);
-    expect(statuses.slice(0, 20).every((s) => s === 404)).toBe(true);
-    expect(statuses.at(-1)).toBe(429);
+    // All at once: one try comes back each second, so asking in turn on a busy computer never runs out.
+    const statuses = await Promise.all(Array.from({ length: 40 }, async () => (await fetch(`${base}/api/rooms/ZZZZ`, { headers: { 'x-forwarded-for': '10.8.0.1' } })).status));
+    expect(statuses.filter((s) => s === 404).length).toBeGreaterThanOrEqual(20);
+    expect(statuses).toContain(429);
   });
 
   it('refuses to be framed by another site', async () => {
@@ -622,5 +625,28 @@ describe('settings', () => {
     expect((await call('POST', '/api/admin/records/remove', { name: 'Ace' }, token)).status).toBe(404);
     const view = await call<AdminView>('GET', '/api/admin', undefined, token);
     expect(view.body.audit.map((e) => e.action)).toEqual(expect.arrayContaining(['setup', 'login.failed', 'password.changed', 'room.closed', 'records.removed']));
+  });
+});
+
+describe('the web app', () => {
+  it('is served from any folder, dotted ones too, with models checked for changes every time', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'raceoff-'));
+    const web = join(dir, '.hidden', 'dist');
+    mkdirSync(join(web, 'models'), { recursive: true });
+    writeFileSync(join(web, 'index.html'), '<p>RaceOff</p>');
+    writeFileSync(join(web, 'models', 'kart.json'), '{}');
+    const other = await createApp(loadConfig({ DATA_DIR: '', LOG_LEVEL: 'error', WEB_DIR: web } as NodeJS.ProcessEnv));
+    try {
+      await new Promise<void>((r) => other.server.listen(0, r));
+      const at = `http://127.0.0.1:${(other.server.address() as AddressInfo).port}`;
+      const page = await fetch(`${at}/tv/ABCD`);
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain('RaceOff');
+      // A model is three files that must match, under names that do not change between versions.
+      expect((await fetch(`${at}/models/kart.json`)).headers.get('cache-control')).toBe('no-cache');
+    } finally {
+      await other.close();
+      rmSync(dir, { recursive: true });
+    }
   });
 });

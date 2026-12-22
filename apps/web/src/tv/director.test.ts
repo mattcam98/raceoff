@@ -99,6 +99,13 @@ describe('menu taps', () => {
     tap(quick, 'standings');
     expect(quick.phase).toBe('intro');
   });
+
+  it('counts the pause before a screen takes taps in real seconds, not in pictures drawn', () => {
+    const s = atResults();
+    s.freeze(1);
+    tap(s, 'results');
+    expect(s.phase).toBe('standings');
+  });
 });
 
 describe('who has a kart', () => {

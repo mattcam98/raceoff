@@ -63,9 +63,11 @@ export function stage(settings: Partial<RoomSettings> = {}) {
     }
     return (clock - start) / 1000;
   };
+  /** The clock moves on without a picture being drawn: a TV that is stuck. */
+  const freeze = (seconds: number) => void (clock += seconds * 1000);
   director.begin();
   return {
-    director, link, sent, phones, away, setRoom, run,
+    director, link, sent, phones, away, setRoom, run, freeze,
     get room() {
       return room;
     },

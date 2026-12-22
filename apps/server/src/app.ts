@@ -251,12 +251,16 @@ export async function createApp(config: Config): Promise<App> {
   if (webDir) {
     // Vite fingerprints everything under assets/, so those never change; the rest is checked hourly.
     const assets = join(webDir, 'assets') + sep;
+    const models = join(webDir, 'models') + sep;
     http.use(express.static(webDir, { index: false, maxAge: '1h', setHeaders: (res, path) => {
       if (path.startsWith(assets)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      // A model's files must match each other and keep their names between versions: ask every time.
+      if (path.startsWith(models)) res.setHeader('Cache-Control', 'no-cache');
     } }));
     http.get('/{*any}', (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(join(webDir, 'index.html'));
+      // By name under a root: a full path is refused if any folder on the way starts with a dot.
+      res.sendFile('index.html', { root: webDir });
     });
   } else {
     log.warn('no built web app found; run `npm run build` (or use `npm run dev`)');
