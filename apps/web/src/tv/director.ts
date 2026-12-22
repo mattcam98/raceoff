@@ -115,7 +115,8 @@ export class Director {
   private hudSent = new Map<string, string>();
   private hudTimer = 0;
   private autoT = 0;
-  private startT = 0;
+  /** When that wait is over, by the clock: a TV that draws slowly still counts real seconds. */
+  private startAt = 0;
   /** The host whose phone pressed Start: that counts as being ready. */
   private starter: string | undefined;
   private attractTrack = '';
@@ -325,7 +326,7 @@ export class Director {
 
   private countDown(startIn: number | null) {
     if (startIn === this.state.startIn) return;
-    if (this.state.startIn === null) this.startT = START_WAIT;
+    if (this.state.startIn === null) this.startAt = performance.now() + START_WAIT * 1000;
     this.set({ startIn });
     play(startIn === null ? 'back' : 'count');
     this.publish();
@@ -592,9 +593,9 @@ export class Director {
       this.phaseT += dt;
       if (phase === 'intro' && this.phaseT >= INTRO_SECONDS) this.toRace();
       if (this.state.startIn !== null) {
-        this.startT -= dt;
-        if (this.startT <= 0) return this.startSeries();
-        this.countDown(Math.ceil(this.startT));
+        const left = (this.startAt - now) / 1000;
+        if (left <= 0) return this.startSeries();
+        this.countDown(Math.min(START_WAIT, Math.ceil(left)));
       }
       const stepping = phase === 'lobby' || phase === 'race' || phase === 'results' || phase === 'standings';
       if (stepping) {

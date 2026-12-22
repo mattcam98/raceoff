@@ -17,16 +17,7 @@ import { Icon } from '../ui/Icon';
 import { GiantPanel } from './Giant';
 import { LeaveButton, PauseSheet } from './People';
 import { buzz, canVibrate, hapticsOn, setHaptics } from './haptics';
-
-type SteerMode = 'touch' | 'tilt' | 'buttons';
-
-interface OrientationEventCtor {
-  requestPermission?: () => Promise<'granted' | 'denied'>;
-}
-
-/** iPhones ask permission for motion on every page load, and only from a tap. */
-const motionNeedsTap = () =>
-  typeof (window as unknown as { DeviceMotionEvent?: OrientationEventCtor }).DeviceMotionEvent?.requestPermission === 'function';
+import { askForTilt, savedSteer, STEER_NAMES, tiltNeedsTap, type SteerMode } from './steering';
 
 /** What a racer's phone says when a giant picks them. */
 const INCOMING: Record<GiantKind, string> = {
@@ -68,12 +59,8 @@ function shape(v: number) {
 }
 
 export function Controller({ link, me, game, vip, room }: { link: PhoneLink; me: PlayerInfo; game: GameStatus; vip: boolean; room: RoomView }) {
-  // Tilt saved on a secure page cannot work on a plain-http one: start on the slide stick there.
-  const [mode, setMode] = useState<SteerMode>(() => {
-    const saved = prefs.get<SteerMode>('steer', 'touch');
-    return saved === 'tilt' && !window.isSecureContext ? 'touch' : saved;
-  });
-  const [tiltAsleep, setTiltAsleep] = useState(() => mode === 'tilt' && motionNeedsTap());
+  const [mode, setMode] = useState(savedSteer);
+  const [tiltAsleep, setTiltAsleep] = useState(() => mode === 'tilt' && tiltNeedsTap());
   const [autoGas, setAutoGas] = useState<boolean>(() => prefs.get('autoGas', true));
   const [autoDrift, setAutoDrift] = useState<boolean>(() => prefs.get('autoDrift', false));
   const [smart, setSmart] = useState<boolean>(() => prefs.get('smart', false));
@@ -358,22 +345,9 @@ export function Controller({ link, me, game, vip, room }: { link: PhoneLink; me:
 
   /** Switch steering. False if tilt could not be turned on (the reason is shown in the controls sheet). */
   const chooseMode = async (m: SteerMode): Promise<boolean> => {
-    setTiltError(null);
-    if (m === 'tilt') {
-      const Ctor = (window as unknown as { DeviceMotionEvent?: OrientationEventCtor }).DeviceMotionEvent;
-      const fail = (why: string) => (setTiltError(why), false);
-      if (!Ctor) return fail('This phone has no tilt sensor.');
-      // Browsers only report motion to secure pages: on plain http tilt would silently do nothing.
-      if (!window.isSecureContext) return fail('Tilt needs a secure (https) address. Use Slide or Arrows here.');
-      if (typeof Ctor.requestPermission === 'function') {
-        try {
-          const res = await Ctor.requestPermission();
-          if (res !== 'granted') return fail('Tilt was not allowed. Check your browser settings.');
-        } catch {
-          return fail('Tilt needs a secure (https) address on this phone.');
-        }
-      }
-    }
+    const why = m === 'tilt' ? await askForTilt() : null;
+    setTiltError(why);
+    if (why) return false;
     endStick();
     arrows.current.clear();
     setArrowSide(0);
@@ -579,9 +553,9 @@ export function Controller({ link, me, game, vip, room }: { link: PhoneLink; me:
             <div className="field" role="group" aria-label="Steering">
               <span>Steering</span>
               <div className="seg">
-                {(['touch', 'tilt', 'buttons'] as SteerMode[]).map((m) => (
+                {(Object.keys(STEER_NAMES) as SteerMode[]).map((m) => (
                   <button key={m} className={mode === m ? 'is-on' : ''} aria-pressed={mode === m} onClick={() => void chooseMode(m)}>
-                    {m === 'touch' ? 'Slide' : m === 'tilt' ? 'Tilt' : 'Arrows'}
+                    {STEER_NAMES[m]}
                   </button>
                 ))}
               </div>

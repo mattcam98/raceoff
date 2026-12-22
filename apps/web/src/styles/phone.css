@@ -149,6 +149,58 @@
 
 /* ---------------------------------------------------------------- picking */
 
+.help-ask {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: rgb(61 220 132 / 0.14);
+  box-shadow: inset 0 0 0 2px rgb(61 220 132 / 0.55);
+}
+.help-ask h3,
+.help-ask p {
+  margin: 0;
+}
+.help-ask h3 {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+}
+.help-ask div {
+  display: flex;
+  gap: 10px;
+}
+.help-ask .btn {
+  flex: 1;
+  padding-inline: 10px;
+}
+.help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 14px;
+  background: rgb(255 255 255 / 0.08);
+}
+.help-row span {
+  color: var(--text-dim);
+}
+.how {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  margin: 0;
+}
+.how dt {
+  font-weight: 800;
+  color: var(--sun);
+}
+.how dd {
+  margin: 0;
+}
+
 .pick-hero {
   display: grid;
   grid-template-columns: 110px 1fr;
@@ -293,8 +345,8 @@
     max-width: 980px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    grid-template-rows: auto auto 1fr auto;
-    grid-template-areas: 'bar bar' 'hero grid' 'bodies grid' 'wait foot';
+    grid-template-rows: auto auto auto 1fr auto;
+    grid-template-areas: 'bar bar' 'help help' 'hero grid' 'bodies grid' 'wait foot';
     gap: 10px 16px;
     align-content: start;
     padding-top: max(8px, env(safe-area-inset-top));
@@ -302,6 +354,14 @@
   }
   .phone--pick .phone-bar {
     grid-area: bar;
+  }
+  .phone--pick :is(.help-ask, .help-row) {
+    grid-area: help;
+  }
+  .help-ask {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    padding: 8px 12px;
   }
   .phone--pick .pick-hero {
     grid-area: hero;
@@ -362,7 +422,7 @@
   }
   .phone--pick .vip {
     grid-column: 1 / -1;
-    grid-row: 2 / 4;
+    grid-row: 2 / 5;
     grid-template-columns: 1fr 1fr;
     column-gap: 18px;
   }

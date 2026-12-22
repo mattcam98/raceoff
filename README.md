@@ -119,6 +119,9 @@ and its slipstream slings you past. Android phones buzz on hits, items and
 laps, and once, twice, three times as the drift sparks turn blue, orange and
 purple, so you can feel when to let go.
 
+New to it? Answer **Yes, help me** on the kart picker: it turns on the two assists
+below and shows how to steer, drift and use items. Steering can be chosen there too.
+
 Two assists under ⚙, each per player: **Drift by itself** slides on its own
 when you hold a hard turn and cashes in when you straighten up, and **Smart
 steering** steers you back when you are about to leave the road. Both stop the

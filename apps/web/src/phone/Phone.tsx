@@ -12,6 +12,7 @@ import { Icon } from '../ui/Icon';
 import { Logo } from '../ui/Logo';
 import { Face, Medal } from '../ui/Racer';
 import { Controller } from './Controller';
+import { DrivingHelp } from './DrivingHelp';
 import { GiantPanel } from './Giant';
 import { buzz } from './haptics';
 import { hasBench, LeaveButton, onBench, PauseSheet, People } from './People';
@@ -241,6 +242,7 @@ function Pick({ link, me, room, vip, startIn }: { link: PhoneLink; me: PlayerInf
         </>
       ) : (
         <>
+          <DrivingHelp />
           <section className="pick-hero" style={{ '--cc': ch.color } as React.CSSProperties}>
             <div className="pick-hero__face" dangerouslySetInnerHTML={{ __html: portrait(ch.id) }} />
             <div>
