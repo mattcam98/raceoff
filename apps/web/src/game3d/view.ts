@@ -649,12 +649,12 @@ export class GameView {
     if (this.headlights) this.headlights.instanceMatrix.needsUpdate = true;
     this.scene.updateMatrixWorld();
 
-    // The sun's shadows are drawn once per frame, shared by every viewport. three draws the map with the first
+    // The sun's shadows are drawn once per frame (not while paused: nothing moves), shared by every viewport. three draws the map with the first
     // render's camera and skips what that camera's layers leave out, so a chase camera hiding a kart at its lens
     // would take that kart's shadow out of every view: it is drawn on its own, by a camera that sees every layer
     // and looks at nothing (only the shadow pass costs anything).
     this.post.begin();
-    const shadows = this.shadowsDirty || this.quality.level.moving;
+    const shadows = this.shadowsDirty || (this.quality.level.moving && dt > 0);
     if (shadows) {
       this.post.viewport(ONE_PIXEL);
       this.renderer.shadowMap.needsUpdate = true;
