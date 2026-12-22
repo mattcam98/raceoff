@@ -3,6 +3,7 @@ import { useLocation } from 'wouter';
 import { music, songFor } from '../audio/music';
 import { audioReady, play, unlockAudio } from '../audio/sound';
 import { GameView } from '../game3d/view';
+import { loadModels } from '../game3d/models';
 import { api, TvLink, useLink } from '../lib/net';
 import { tvKey } from '../lib/storage';
 import { Loading } from '../App';
@@ -87,7 +88,13 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
     };
   }, []);
 
+  const [models, setModels] = useState(false);
   useEffect(() => {
+    void loadModels().then(() => setModels(true));
+  }, []);
+
+  useEffect(() => {
+    if (!models) return;
     const canvas = canvasRef.current!;
     const view = new GameView(canvas);
     const hud = new Hud(hudRef.current!);
@@ -109,7 +116,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
       hud.root.remove();
       view.dispose();
     };
-  }, [link]);
+  }, [link, models]);
 
   useEffect(() => {
     if (director && snap?.room) director.setRoom(snap.room);
@@ -184,6 +191,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
       <canvas ref={canvasRef} className="tv__canvas" />
       <div ref={hudRef} className="tv__hud" />
       {director && snap?.room && <TvOverlay director={director} link={link} room={snap.room} />}
+      {!models && <span className="pill tv__status">Unpacking the toys…</span>}
       {snap?.status === 'reconnecting' && <span className="pill pill--warn tv__status">Reconnecting…</span>}
       <div className={`tv__corner${idle && sound ? ' is-idle' : ''}`}>
         {!sound && (

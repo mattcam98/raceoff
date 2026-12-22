@@ -43,7 +43,7 @@ export interface Theme {
   look: { env: number; hemi: number; sun: number; grade: Grade };
 }
 
-const DAY: Theme['look'] = { env: 0.55, hemi: 0.15, sun: 1.15, grade: { saturation: 1.12, contrast: 1.06, tint: '#ffffff', vignette: 0.32, bloom: 0.5, dof: 4.5 } };
+const DAY: Theme['look'] = { env: 0.8, hemi: 0.4, sun: 1.2, grade: { saturation: 1.08, contrast: 1.04, tint: '#ffffff', vignette: 0.16, bloom: 0.28, dof: 3 } };
 const lookWith = (grade: Partial<Grade>, o: Partial<Omit<Theme['look'], 'grade'>> = {}): Theme['look'] => ({ ...DAY, ...o, grade: { ...DAY.grade, ...grade } });
 
 /** A material of its own, not a cached one: its texture copy is made for one world and freed with it. */
@@ -165,27 +165,28 @@ const floorRoom = (track: Track) => {
 
 export const THEMES: Record<string, Theme> = {
   breakfast: {
-    sky: ['#ffe8c7', '#fff6e6'],
-    fog: '#f6e3c8',
+    sky: ['#cfe3f2', '#eef4f5'],
+    fog: '#dbe8ee',
     fogNear: 420,
     fogFar: 2200,
     // Low morning sun through the kitchen window.
-    sun: { color: '#ffe9c4', intensity: 2.5, x: -300, y: 250, z: 200 },
-    hemi: { sky: '#fff3df', ground: '#b98c62', intensity: 1.1 },
+    sun: { color: '#fff0d2', intensity: 3.0, x: -300, y: 330, z: 200 },
+    // Everything the sun misses is lit by blue sky from the window.
+    hemi: { sky: '#bcd9f7', ground: '#c9a593', intensity: 1.5 },
     ground: () => mat('#ffffff', { map: tex.gingham('#e8414b', '#ffffff') }),
     groundRepeat: 36,
     groundRelief: { strength: 0.8, rough: [0.95, 0.8] },
-    road: { base: '#3c4152', line: '#ffffff', edge: '#ffd23f', dash: true },
+    road: { base: '#83818f', line: '#fff5e1', edge: '#fff5e1', dash: true },
     roughRoad: () => mat('#ffffff', { map: tex.gingham('#e8414b', '#ffffff') }),
     skirt: () => mat('#ffffff', { map: tex.book('#c0392b') }),
     curb: ['#e63946', '#ffffff'],
     wall: 'sugar',
-    look: lookWith({ tint: '#fff4e6', saturation: 1.12 }),
+    look: lookWith({}),
     backdrop: (t, th) =>
       tableRoom(t, th, clothDrape(), mat('#ffffff', { map: tex.wood('#b07a47', '#8a5a2e', 3) }), {
-        floor: texMat(tex.checkerFloor('#f2efe6', '#3a3f5c'), 60, 1400),
-        wall: wallMat(tex.plaster('#f7e4c6')),
-        lower: { material: wallMat(tex.panelling('#e9dcc4'), 1.5, 0.6), dado: 110 },
+        floor: texMat(tex.checkerFloor('#efeee6', '#7e9aa3'), 60, 1400),
+        wall: wallMat(tex.plaster('#cfe0e2')),
+        lower: { material: wallMat(tex.panelling('#f0efe6'), 1.5, 0.6), dado: 110 },
         skirting: '#fbf7ef',
         outside: '#d8ecff',
         shafts: 0.025,

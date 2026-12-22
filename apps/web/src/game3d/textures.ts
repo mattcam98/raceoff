@@ -222,7 +222,10 @@ export const tex = {
       return finish(c);
     }),
 
-  /** Road surface: u runs across the road, v along it. Asphalt with real aggregate, worn lanes and painted lines. */
+  /**
+   * Road surface: u runs across the road, v along it. Poster paint on card, rolled on lengthways by somebody
+   * small: broad quiet strokes, rubbed racing lanes, and lines brushed by hand. No grit: up close it would crawl.
+   */
   road: (base: string, line: string, dash: boolean, edge: string) =>
     cached(`road${base}${line}${dash}${edge}`, () => {
       const W = 512;
@@ -231,63 +234,51 @@ export const tex = {
       g.fillStyle = base;
       g.fillRect(0, 0, W, H);
       const r = rand(51);
-      // Broad tonal patches, so the surface never looks like flat paint. Drawn wrapped, so it tiles.
-      for (let i = 0; i < 40; i++) {
-        const x = r() * W;
+      // Roller strokes: long, soft-ended and drawn wrapped, so the picture tiles.
+      for (let i = 0; i < 90; i++) {
+        const w = 24 + r() * 60;
+        const h = 260 + r() * 520;
+        const x = r() * (W + w) - w;
         const y = r() * H;
-        const rad = 40 + r() * 120;
-        for (const oy of [-H, 0, H]) {
-          const grd = g.createRadialGradient(x, y + oy, 0, x, y + oy, rad);
-          const dark = r() < 0.5;
-          grd.addColorStop(0, dark ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.05)');
-          grd.addColorStop(1, 'rgba(0,0,0,0)');
+        const tone = r() < 0.5 ? '0,0,0' : '255,255,255';
+        const k = 0.018 + r() * 0.03;
+        for (const oy of [-H, 0]) {
+          const grd = g.createLinearGradient(0, y + oy, 0, y + oy + h);
+          grd.addColorStop(0, `rgba(${tone},0)`);
+          grd.addColorStop(0.2, `rgba(${tone},${k})`);
+          grd.addColorStop(0.8, `rgba(${tone},${k})`);
+          grd.addColorStop(1, `rgba(${tone},0)`);
           g.fillStyle = grd;
-          g.fillRect(0, 0, W, H);
+          g.fillRect(x, y + oy, w, h);
         }
       }
-      // The two worn lanes karts actually drive on are a little darker and smoother.
-      for (const lx of [0.33, 0.67]) {
-        const grd = g.createLinearGradient(W * (lx - 0.12), 0, W * (lx + 0.12), 0);
-        grd.addColorStop(0, 'rgba(0,0,0,0)');
-        grd.addColorStop(0.5, 'rgba(0,0,0,0.1)');
-        grd.addColorStop(1, 'rgba(0,0,0,0)');
+      // Two lanes rubbed darker by tyres.
+      for (const lx of [0.32, 0.68]) {
+        const grd = g.createLinearGradient(W * (lx - 0.13), 0, W * (lx + 0.13), 0);
+        grd.addColorStop(0, 'rgba(30,24,44,0)');
+        grd.addColorStop(0.5, 'rgba(30,24,44,0.16)');
+        grd.addColorStop(1, 'rgba(30,24,44,0)');
         g.fillStyle = grd;
         g.fillRect(0, 0, W, H);
       }
-      // Aggregate: thousands of tiny stones, light and dark.
-      speckle(g, W, H, 26000, ['rgba(255,255,255,0.22)', 'rgba(255,255,255,0.12)', 'rgba(0,0,0,0.3)', 'rgba(0,0,0,0.18)'], [1, 2.6], 52);
-      // A few hairline cracks.
-      g.strokeStyle = 'rgba(0,0,0,0.25)';
-      g.lineWidth = 1;
-      for (let i = 0; i < 9; i++) {
-        let x = r() * W;
-        let y = r() * H;
-        g.beginPath();
-        g.moveTo(x, y);
-        for (let k = 0; k < 8; k++) {
-          x += (r() - 0.5) * 30;
-          y += (r() - 0.3) * 26;
-          g.lineTo(x, y);
-        }
-        g.stroke();
-      }
-      // Painted lines, worn through in places so the asphalt shows.
-      const paint = (x: number, y: number, w: number, h: number, color: string) => {
+      // A brushed line: its sides waver a little and tile from top to bottom; its ends are round if it is a dash.
+      const brush = (x: number, w: number, y0: number, y1: number, color: string, seed: number) => {
+        const whole = y1 - y0 >= H;
+        const off = (y: number, k: number) => Math.sin((y / H) * Math.PI * 2 * (3 + k) + seed + k) * 0.6 + Math.sin((y / H) * Math.PI * 2 * (11 + k) + seed * 2) * 0.35;
         g.fillStyle = color;
-        g.fillRect(x, y, w, h);
-        const rr = rand(Math.round(x * 13 + y));
-        g.fillStyle = base;
-        for (let i = 0; i < (w * h) / 40; i++) {
-          g.globalAlpha = 0.25 + rr() * 0.5;
-          g.fillRect(x + rr() * w, y + rr() * h, 1 + rr() * 2, 1 + rr() * 2);
-        }
-        g.globalAlpha = 1;
+        g.beginPath();
+        g.moveTo(x + off(y0, 0), y0);
+        for (let y = y0; y <= y1; y += 8) g.lineTo(x + off(y, 0), y);
+        if (!whole) g.quadraticCurveTo(x + w / 2, y1 + w * 0.7, x + w + off(y1, 1), y1);
+        for (let y = y1; y >= y0; y -= 8) g.lineTo(x + w + off(y, 1), y);
+        if (!whole) g.quadraticCurveTo(x + w / 2, y0 - w * 0.7, x + off(y0, 0), y0);
+        g.fill();
       };
-      paint(10, 0, 14, H, edge);
-      paint(W - 24, 0, 14, H, edge);
+      brush(8, 17, 0, H, edge, 1);
+      brush(W - 25, 17, 0, H, edge, 4);
       if (dash) {
-        paint(W / 2 - 7, 40, 14, 300, line);
-        paint(W / 2 - 7, 552, 14, 300, line);
+        brush(W / 2 - 8, 16, 60, 330, line, 2);
+        brush(W / 2 - 8, 16, 572, 842, line, 5);
       }
       return finish(c);
     }),

@@ -17,6 +17,7 @@ import { at, bake, scaled, shareResource } from './kit';
 import { characterById } from '@raceoff/shared';
 import { tex } from './textures';
 import { newKartAnim, type KartAnim } from './kartAnim';
+import { model, rigidMesh, toyMaterial, type ArmBones, type Model } from './models';
 
 export interface KartArm {
   mesh: THREE.Object3D;
@@ -26,6 +27,17 @@ export interface KartArm {
   side: number;
   /** Rest length from shoulder to hand. */
   length: number;
+}
+
+/** The moving parts of a modelled driver, each a bone of its one mesh. */
+export interface ToyDriver {
+  eyes: THREE.Object3D[];
+  lids: THREE.Object3D[];
+  mouth: { idle: THREE.Object3D; open: THREE.Object3D; ow: THREE.Object3D };
+  tail: THREE.Object3D | null;
+  /** A scarf, wings, a key: whatever else moves. */
+  extra: THREE.Object3D | null;
+  arms: (ArmBones & { shoulder: THREE.Vector3 })[];
 }
 
 export interface KartRig {
@@ -41,6 +53,8 @@ export interface KartRig {
   /** Hand grip points on the steering wheel rim, in its frame. */
   grips: THREE.Vector3[];
   arms: KartArm[];
+  /** Set when the driver is one of the Blender models; then arms, eyes and catchlights are empty. */
+  toy: ToyDriver | null;
   /** Squashed flat to blink; catchlights hide meanwhile. */
   eyes: THREE.Object3D | null;
   catchlights: THREE.Object3D | null;
@@ -543,7 +557,7 @@ function buildArm(color: string, accent: string, length: number) {
 // ---------------------------------------------------------------- bodies
 
 interface BodyParts {
-  shell: THREE.Group;
+  shell: THREE.Object3D;
   wheelR: number;
   wheelW: [number, number];
   front: [number, number];
@@ -755,7 +769,7 @@ export const shieldUniforms = shieldMaterial.uniforms;
 // Shared by every kart, so never freed with one.
 const shadowMaterial = shareResource(new THREE.MeshBasicMaterial({ map: tex.blob(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
 const shadowGeometry = shareResource(new THREE.PlaneGeometry(3.4, 4.2).rotateX(-Math.PI / 2));
-const ringGeometry = shareResource(new THREE.RingGeometry(1.55, 1.95, 32).rotateX(-Math.PI / 2));
+const ringGeometry = shareResource(new THREE.RingGeometry(1.72, 1.86, 48).rotateX(-Math.PI / 2));
 
 function rocketBooster() {
   const g = new THREE.Group();
@@ -773,13 +787,61 @@ function rocketBooster() {
   return out;
 }
 
+// ---------------------------------------------------------------- modelled karts
+
+/** Where things sit on each modelled body; the shapes themselves are in art/blender/kart_*.py. */
+const BODIES: Record<string, Omit<BodyParts, 'shell' | 'exhausts'> & { exhausts: [number, number, number][]; plate: [number, number, number]; wheel: string }> = {
+  racer: { wheelR: 0.42, wheelW: [0.36, 0.46], front: [0.88, 0.95], rear: [0.92, -0.95], seatY: 0.56, wheelAt: [0, 0.98, 0.28], knobbly: false, exhausts: [[-0.33, 0.49, -1.84], [0.33, 0.49, -1.84]], plate: [0, 0.4, -1.7], wheel: 'wheel_slick' },
+};
+
+/** The modelled driver as one mesh of rigid pieces under `sprung`, its bones hung on the usual driver and head pivots. */
+function toyDriver(id: string, m: Model, sprung: THREE.Group, driver: THREE.Group): { toy: ToyDriver; head: THREE.Group } {
+  const bones: THREE.Object3D[] = [];
+  const parts: { piece: string; bone: number; mirror?: boolean }[] = [];
+  const at0 = new THREE.Vector3();
+  const bone = (piece: string, parent: THREE.Object3D, origin = at0, mirror = false) => {
+    if (!m.pieces.has(piece)) return null;
+    const b = new THREE.Group();
+    b.position.copy(m.pivots.get(piece)!).sub(origin);
+    parent.add(b);
+    parts.push({ piece, bone: bones.length, mirror });
+    bones.push(b);
+    return b;
+  };
+  bone('torso', driver);
+  const neck = m.pivots.get('head')!;
+  const head = bone('head', driver)!;
+  const pick = (names: string[]) => names.map((n) => bone(n, head, neck)!);
+  const toy: ToyDriver = {
+    eyes: pick(['eyeL', 'eyeR']),
+    lids: pick(['lidL', 'lidR']),
+    mouth: { idle: bone('mouth', head, neck)!, open: bone('mouth_open', head, neck)!, ow: bone('mouth_ow', head, neck)! },
+    tail: bone('tail', driver),
+    extra: bone('extra', driver),
+    arms: [1, -1].map((side) => {
+      const [arm, fore, hand] = ['arm', 'fore', 'hand'].map((n) => bone(n, sprung, at0, side < 0)!);
+      return { arm, fore, hand, side, shoulder: new THREE.Vector3(side * 0.33, 0.6, 0.02) };
+    }),
+  };
+  sprung.add(rigidMesh(`char_${id}`, m, parts, bones, toyMaterial(m, { sheen: 0.35, glow: 1.2 }), 2.6));
+  return { toy, head };
+}
+
 // ---------------------------------------------------------------- build
 
 export function buildKart(character: { id: string; color: string; accent: string }, bodyId: string, player: { label: string; color: string } | null, tagLayer = 0): KartRig {
   const main = paint(character.color);
   const trim = paint(character.accent);
   const plateM = player ? plateMat(player.label, player.color, '#ffffff') : plateMat(characterById(character.id).name.toUpperCase(), '#f4f1ea', '#22232b');
-  const parts = bodyId === 'buggy' ? buggy(main, trim, plateM) : bodyId === 'truck' ? truck(main, trim, plateM) : racer(main, trim, plateM);
+  const colours = { tint: character.color, trim: character.accent };
+  const shape = BODIES[bodyId];
+  const bodyModel = shape ? model(`kart_${bodyId}`) : null;
+  const wheelModel = shape ? model(shape.wheel) : null;
+  const modelled = bodyModel && wheelModel ? { body: bodyModel, wheel: wheelModel } : null;
+  const parts: BodyParts = modelled
+    ? { ...shape, shell: new THREE.Group(), exhausts: shape.exhausts.map((e) => new THREE.Vector3(...e)) }
+    : bodyId === 'buggy' ? buggy(main, trim, plateM) : bodyId === 'truck' ? truck(main, trim, plateM) : racer(main, trim, plateM);
+  if (modelled) plate(parts.shell as THREE.Group, ...shape.plate, plateM);
 
   const root = new THREE.Group();
   const tilt = new THREE.Group();
@@ -794,39 +856,48 @@ export function buildKart(character: { id: string; color: string; accent: string
   const driver = new THREE.Group();
   driver.position.set(0, parts.seatY, -0.3);
   sprung.add(driver);
-  const { torso, key } = buildTorso(character.id, character.color, character.accent);
-  driver.add(torso);
-  const hd = buildHead(character.id, character.color, character.accent);
-  const head = new THREE.Group();
-  head.position.set(0, 1.1, 0.02);
-  const headMesh = baked(hd.group, 'head');
-  head.add(headMesh);
-  // Eyes blink by squashing about their own middle, so they hang under a pivot at eye height.
+  const driverModel = model(`char_${character.id}`);
+  let toy: ToyDriver | null = null;
+  let key: THREE.Object3D | null = null;
+  let head: THREE.Group;
   let eyes: THREE.Group | null = null;
-  if (hd.eyes.children.length) {
-    const cy = hd.eyes.children.reduce((sum, e) => sum + e.position.y, 0) / hd.eyes.children.length;
-    const b = baked(hd.eyes, 'eyes');
-    b.position.y = -cy;
-    eyes = new THREE.Group();
-    eyes.position.y = cy;
-    eyes.add(b);
+  let catchlights: THREE.Object3D | null = null;
+  if (driverModel) ({ toy, head } = toyDriver(character.id, driverModel, sprung, driver));
+  else {
+    const built = buildTorso(character.id, character.color, character.accent);
+    key = built.key;
+    driver.add(built.torso);
+    const hd = buildHead(character.id, character.color, character.accent);
+    head = new THREE.Group();
+    head.position.set(0, 1.1, 0.02);
+    const headMesh = baked(hd.group, 'head');
+    head.add(headMesh);
+    // Eyes blink by squashing about their own middle, so they hang under a pivot at eye height.
+    if (hd.eyes.children.length) {
+      const cy = hd.eyes.children.reduce((sum, e) => sum + e.position.y, 0) / hd.eyes.children.length;
+      const b = baked(hd.eyes, 'eyes');
+      b.position.y = -cy;
+      eyes = new THREE.Group();
+      eyes.position.y = cy;
+      eyes.add(b);
+    }
+    catchlights = hd.catches.children.length ? baked(hd.catches, 'catchlights') : null;
+    for (const o of [eyes, catchlights]) if (o) {
+      o.traverse((m) => (m.castShadow = false));
+      head.add(o);
+    }
+    driver.add(head);
   }
-  const catchlights = hd.catches.children.length ? baked(hd.catches, 'catchlights') : null;
-  for (const o of [eyes, catchlights]) if (o) {
-    o.traverse((m) => (m.castShadow = false));
-    head.add(o);
-  }
-  driver.add(head);
 
   // Steering wheel, tilted back toward the driver, and arms reaching for it.
   const column = new THREE.Group();
   column.position.set(...parts.wheelAt);
   column.rotation.x = -0.55;
-  const steering = steeringWheel(character.accent);
+  const steering: THREE.Object3D = modelled ? new THREE.Group() : steeringWheel(character.accent);
   column.add(steering);
   sprung.add(column);
   const grips = [-1, 1].map((s) => new THREE.Vector3(-s * Math.sin(1.1) * 0.2, Math.cos(1.1) * 0.2, 0));
-  const arms: KartArm[] = [-1, 1].map((s) => {
+  const arms: KartArm[] = toy ? [] : [-1, 1].map((s) => {
     const shoulder = new THREE.Vector3(-s * 0.3, 0.58, 0.05);
     // Rest length: shoulder to grip with the wheel straight.
     const hand = grips[(s + 1) / 2].clone().applyEuler(column.rotation).add(column.position).sub(driver.position);
@@ -849,7 +920,13 @@ export function buildKart(character: { id: string; color: string; accent: string
     const wr = isFront ? r : r * 1.08;
     const holder = new THREE.Group();
     holder.position.set(x, wr, z);
-    const w = wheel(wr, isFront ? parts.wheelW[0] : parts.wheelW[1], character.color, parts.knobbly);
+    const width = isFront ? parts.wheelW[0] : parts.wheelW[1];
+    const w = modelled ? new THREE.Group() : wheel(wr, width, character.color, parts.knobbly);
+    if (modelled) {
+      // The model has a radius of 1 and is 1.04 wide.
+      w.scale.set(width / 1.04, wr, wr);
+      w.userData.r = wr;
+    }
     // Left wheels are the right ones turned round, so their faces point out.
     if (x < 0) w.rotation.y = Math.PI;
     holder.add(w);
@@ -857,6 +934,11 @@ export function buildKart(character: { id: string; color: string; accent: string
     wheels.push(w);
     if (isFront) front.push(holder);
     else rearWheels.push(new THREE.Vector3(x, 0.05, z));
+  }
+  if (modelled) {
+    const paintwork = toyMaterial(modelled.body, colours);
+    sprung.add(rigidMesh(`kart_${bodyId}`, modelled.body, [{ piece: 'shell', bone: 0 }, { piece: 'steering', bone: 1 }], [parts.shell, steering], paintwork, 2.6));
+    body.add(rigidMesh(shape.wheel, modelled.wheel, wheels.map((_, i) => ({ piece: 'wheel', bone: i })), wheels, toyMaterial(modelled.wheel, { tint: character.color, trim: character.color }), 2.2));
   }
   const rocket = rocketBooster();
   body.add(rocket);
@@ -894,7 +976,7 @@ export function buildKart(character: { id: string; color: string; accent: string
   }
 
   return {
-    root, tilt, body, sprung, driver, head, steering, grips, arms, eyes, catchlights, key, seatY: parts.seatY,
+    root, tilt, body, sprung, driver, head, steering, grips, arms, toy, eyes, catchlights, key, seatY: parts.seatY,
     wheels, front, exhausts: parts.exhausts, rearWheels, shield, shadow, ring, tag, rocket, nozzle,
     paint: paintList, wheelRadius: r, anim: newKartAnim(),
   };

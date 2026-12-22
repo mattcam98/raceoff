@@ -31,6 +31,7 @@ export function disposeTree(root: THREE.Object3D) {
       }
       material.dispose();
     }
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) (o as THREE.SkinnedMesh).skeleton.dispose();
     if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
   });
 }

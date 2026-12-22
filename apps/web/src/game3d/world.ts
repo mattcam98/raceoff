@@ -9,6 +9,7 @@ import { hazardAt, rightX, rightZ, SURF, type HazardState, type Track, type Trac
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { at, bake, ball, box, cone, cyl, decal, disposeTree, group, mat, slab } from './kit';
+import { model, toyMaterial, type Model } from './models';
 import { clutter } from './propClutter';
 import { buildProp } from './props';
 import { roomUniforms } from './rooms';
@@ -92,8 +93,8 @@ function roadMesh(track: Track, p: TrackPath, theme: Theme): THREE.Object3D {
   let material: THREE.Material;
   if (p.surface === SURF.road) {
     const map = tex.road(theme.road.base, theme.road.line, theme.road.dash, theme.road.edge);
-    // Stones in the asphalt catch the light; the paint is smoother than the road it is on.
-    material = new THREE.MeshStandardMaterial({ map, normalMap: bumpFrom(map, 2.2), roughnessMap: roughFrom(map, 0.98, 0.5), roughness: 1, normalScale: new THREE.Vector2(0.8, 0.8) });
+    // The painted lines stand a hair proud, and are smoother than the road they are on.
+    material = new THREE.MeshStandardMaterial({ map, normalMap: bumpFrom(map, 1.6), roughnessMap: roughFrom(map, 0.9, 0.55), roughness: 1, normalScale: new THREE.Vector2(0.6, 0.6) });
   } else material = p.surface === SURF.sand ? mat('#ffffff', { map: tex.sand() }) : theme.roughRoad();
   const m = new THREE.Mesh(strip(pts), material);
   m.receiveShadow = true;
@@ -342,9 +343,11 @@ function wallKind(style: string): WallKind {
   }
 }
 
-function walls(track: Track, style: string): THREE.Object3D {
-  const kind = wallKind(style);
-  const spots: { x: number; y: number; z: number; h: number }[] = [];
+interface WallSpot { x: number; y: number; z: number; h: number }
+
+/** Where the pieces of every wall stand, `spacing` apart. */
+function wallSpots(track: Track, spacing: number): WallSpot[] {
+  const spots: WallSpot[] = [];
   for (const w of track.walls) {
     if (w.side === 'extra') continue;
     let carry = 0;
@@ -357,11 +360,61 @@ function walls(track: Track, style: string): THREE.Object3D {
       while (t < len) {
         const f = t / len;
         spots.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, h });
-        t += kind.spacing;
+        t += spacing;
       }
       carry = t - len;
     }
   }
+  return spots;
+}
+
+/** How each modelled barrier repeats: metres between pieces, and which piece comes when. */
+const BARRIERS: Record<string, { spacing: number; pattern: string }> = {
+  sugar: { spacing: 2.92, pattern: 'aaab' },
+};
+
+/** Modelled barriers: short runs, each instanced and with its own level of detail. */
+function modelledWalls(track: Track, style: string, m: Model): THREE.Object3D {
+  const { spacing, pattern } = BARRIERS[style];
+  const material = toyMaterial(m);
+  material.clearcoat = 0;
+  const g = new THREE.Group();
+  const spots = wallSpots(track, spacing);
+  const RUN = 24;
+  let seed = 1;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let start = 0; start < spots.length; start += RUN) {
+    const run = spots.slice(start, start + RUN);
+    const mid = run[run.length >> 1];
+    const lod = new THREE.LOD();
+    lod.position.set(mid.x, mid.y, mid.z);
+    const places = run.map((s, i) => {
+      // Set by small hands: never quite in line, and turned end for end so no two neighbours match.
+      tmpQ.setFromAxisAngle(UP, s.h + (r() - 0.5) * 0.09 + (r() < 0.5 ? Math.PI : 0));
+      const k = 0.97 + r() * 0.06;
+      return { piece: pattern[(start + i) % pattern.length], m: new THREE.Matrix4().compose(tmpP.set(s.x - mid.x, s.y - mid.y, s.z - mid.z), tmpQ, tmpS.set(k, k, 1)) };
+    });
+    for (const [level, dist] of [0, 45, 110].entries()) {
+      const level3d = new THREE.Group();
+      for (const piece of new Set(pattern)) {
+        const mine = places.filter((p) => p.piece === piece);
+        if (!mine.length) continue;
+        const inst = new THREE.InstancedMesh(m.pieces.get(piece)![level], material, mine.length);
+        mine.forEach((p, i) => inst.setMatrixAt(i, p.m));
+        inst.computeBoundingSphere();
+        inst.castShadow = inst.receiveShadow = true;
+        level3d.add(inst);
+      }
+      lod.addLevel(level3d, dist, 0.05);
+    }
+    g.add(lod);
+  }
+  return g;
+}
+
+function walls(track: Track, style: string): THREE.Object3D {
+  const kind = wallKind(style);
+  const spots = wallSpots(track, kind.spacing);
   const stack = kind.stack ?? 1;
   const g = new THREE.Group();
   // Short runs of wall, each its own instanced mesh, so the camera skips the ones out of view.
@@ -396,7 +449,12 @@ function walls(track: Track, style: string): THREE.Object3D {
       g.add(inst);
     }
   }
-  // Extra walls are a simple low barrier.
+  return g;
+}
+
+/** Extra walls are a simple low barrier. */
+function extraWalls(track: Track): THREE.Object3D {
+  const g = new THREE.Group();
   for (const w of track.walls) {
     if (w.side !== 'extra') continue;
     const a = w.pts[0];
@@ -757,7 +815,10 @@ export function buildWorld(track: Track): World {
     if (sk) stat.add(sk);
     stat.add(curbs(p, theme));
   }
-  stat.add(walls(track, theme.wall));
+  const barrier = model(`wall_${theme.wall}`);
+  if (barrier) dyn.add(modelledWalls(track, theme.wall, barrier));
+  else stat.add(walls(track, theme.wall));
+  stat.add(extraWalls(track));
   stat.add(zones(track));
   const start = startLine(track);
   stat.add(start.obj);
