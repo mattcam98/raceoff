@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { shareResource } from './kit';
+import { isFar, shareResource, steps } from './kit';
 
 /** Builds one kind of prop; `v` is its variant (a colour, a count or a name). */
 export type Builder = (v?: string | number) => THREE.Object3D;
@@ -152,7 +152,8 @@ const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 export function rbox(w: number, h: number, d: number, r: number, m: THREE.Material, faces?: BoxFaces, segs = Math.max(w, h, d) > 30 ? 1 : 2) {
   // Bigger than a kart by ten times is furniture across the room: one step of bevel, a third of the triangles.
   r = Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001);
-  const g = new RoundedBoxGeometry(w, h, d, segs, Math.max(0.001, r));
+  // From across the room a thin edge is a plain one.
+  const g = isFar() && r < 1 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, steps(segs, 1), Math.max(0.001, r));
   if (faces) boxUV(g, w, h, d, faces);
   else g.clearGroups();
   g.translate(0, h / 2, 0);
@@ -175,8 +176,8 @@ export function spline(pts: [number, number][], n = 40): [number, number][] {
 
 /** A lathed body from [radius, height] pairs, bottom up; `smooth` runs a spline through them first. */
 export function turn(profile: [number, number][], m: THREE.Material, segs = 40, smooth = 0) {
-  const pts = smooth ? spline(profile, smooth) : profile;
-  return mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(r, 0.0001), y)), segs), m);
+  const pts = smooth ? spline(profile, steps(smooth, 10)) : profile;
+  return mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(r, 0.0001), y)), steps(segs, 8)), m);
 }
 
 /**
@@ -185,6 +186,8 @@ export function turn(profile: [number, number][], m: THREE.Material, segs = 40, 
  */
 export function sweep(points: THREE.Vector3[] | THREE.Curve<THREE.Vector3>, radius: number | ((t: number) => number), m: THREE.Material, seg = 32, radial = 10, caps = true) {
   const curve = Array.isArray(points) ? new THREE.CatmullRomCurve3(points, false, 'centripetal') : points;
+  seg = steps(seg, 8);
+  radial = steps(radial, 5);
   const fr = curve.computeFrenetFrames(seg, false);
   const rad = typeof radius === 'number' ? () => radius : radius;
   const pos: number[] = [];
@@ -270,8 +273,8 @@ export function extrude(shape: THREE.Shape | THREE.Shape[], depth: number, bevel
     bevelEnabled: bevel > 0,
     bevelThickness: bevel,
     bevelSize: bevel,
-    bevelSegments: o.bevelSegs ?? 3,
-    curveSegments: o.curve ?? 12,
+    bevelSegments: steps(o.bevelSegs ?? 3, 1),
+    curveSegments: steps(o.curve ?? 12, 4),
   });
   g.translate(0, 0, bevel);
   if (o.uvScale) {

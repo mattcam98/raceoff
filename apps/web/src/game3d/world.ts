@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { hazardAt, rightX, rightZ, SURF, type HazardState, type Track, type TrackPath } from '@raceoff/game';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { at, bake, ball, box, cone, cyl, decal, disposeTree, group, mat, slab } from './kit';
+import { at, bake, ball, box, cone, cyl, decal, disposeTree, group, mat, scenery, slab } from './kit';
 import { model, type Model } from './models';
 import { clutter } from './propClutter';
 import { kitMaterial } from './propModels';
@@ -938,7 +938,7 @@ export function buildWorld(track: Track): World {
   const baked = bake(stat, 'static');
   // The room lies outside the sun's shadow map, so its shadows would never show: it does not cast, and it is
   // merged on its own so the track's meshes are not drawn into the shadow map along with it.
-  const backdrop = theme.backdrop(track, theme);
+  const backdrop = scenery(() => theme.backdrop(track, theme));
   // Outside the sun's shadow box: no shadows to cast, none to receive.
   backdrop.traverse((o) => {
     o.castShadow = false;

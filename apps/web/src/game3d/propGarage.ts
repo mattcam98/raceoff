@@ -24,7 +24,7 @@ const turnUV = (profile: [number, number][], m: THREE.Material, r: [number, numb
 // ---------------------------------------------------------------- reusable pieces
 
 /** One car tyre lying flat on a steel wheel: outer radius 6.5, 4.2 tall. */
-function tyre(segs = 64) {
+function tyre(segs = 36) {
   const rub = printed(tyreMap(), { rough: 0.82, normalMap: tyreBumps(), normalScale: 1.2 });
   const g = group(
     turnUV([[3.35, 3.65], [3.35, 0.55], [3.6, 0.25], [4.6, 0.05], [5.6, 0.05], [6.15, 0.3], [6.4, 0.75]], rub, [0, 0.5, 1, 0.5], segs),

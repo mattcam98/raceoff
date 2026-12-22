@@ -73,6 +73,20 @@ export function mat(color: string, o: MatOpts = {}): THREE.Material {
   return shareResource(m);
 }
 
+let far = false;
+/** Build things that are only ever seen from across the room: the shape helpers then use about half the steps. */
+export function scenery<T>(build: () => T): T {
+  far = true;
+  try {
+    return build();
+  } finally {
+    far = false;
+  }
+}
+/** How many steps a curve asked to have `n` of gets: all of them near the track, half of them in the scenery. */
+export const steps = (n: number, least = 6) => (far ? Math.min(n, Math.max(least, Math.round(n * 0.45))) : n);
+export const isFar = () => far;
+
 function mesh(geo: THREE.BufferGeometry, material: THREE.Material | THREE.Material[]) {
   const m = new THREE.Mesh(geo, material);
   m.castShadow = true;
@@ -85,7 +99,7 @@ const asMat = (m: Mat) => (typeof m === 'string' ? mat(m) : m);
 
 /** A cylinder standing on y = 0. */
 export function cyl(rTop: number, rBottom: number, h: number, m: Mat, segs = 20) {
-  const g = new THREE.CylinderGeometry(rTop, rBottom, h, segs);
+  const g = new THREE.CylinderGeometry(rTop, rBottom, h, steps(segs));
   g.translate(0, h / 2, 0);
   return mesh(g, asMat(m));
 }
@@ -98,23 +112,24 @@ export function box(w: number, h: number, d: number, m: Mat | THREE.Material[]) 
 }
 
 export function ball(r: number, m: Mat, segs = 18) {
+  segs = steps(segs, 8);
   const g = new THREE.SphereGeometry(r, segs, Math.max(8, Math.round(segs * 0.7)));
   return mesh(g, asMat(m));
 }
 
 export function torus(r: number, tube: number, m: Mat, arc = Math.PI * 2, segs = 28) {
-  return mesh(new THREE.TorusGeometry(r, tube, 10, segs, arc), asMat(m));
+  return mesh(new THREE.TorusGeometry(r, tube, steps(10, 5), steps(segs, 8), arc), asMat(m));
 }
 
 export function cone(r: number, h: number, m: Mat, segs = 16) {
-  const g = new THREE.ConeGeometry(r, h, segs);
+  const g = new THREE.ConeGeometry(r, h, steps(segs));
   g.translate(0, h / 2, 0);
   return mesh(g, asMat(m));
 }
 
 /** A lathed profile, given as [radius, height] pairs from the bottom up. */
 export function lathe(profile: [number, number][], m: Mat, segs = 32) {
-  const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segs);
+  const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), steps(segs, 8));
   return mesh(g, asMat(m));
 }
 
@@ -133,7 +148,7 @@ export function slab(w: number, h: number, d: number, r: number, m: Mat) {
   s.quadraticCurveTo(x, z + d, x, z + d - r);
   s.lineTo(x, z + r);
   s.quadraticCurveTo(x, z, x + r, z);
-  const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: true, bevelThickness: Math.min(r * 0.4, h * 0.2), bevelSize: Math.min(r * 0.4, h * 0.2), bevelSegments: 2, curveSegments: 6 });
+  const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: true, bevelThickness: Math.min(r * 0.4, h * 0.2), bevelSize: Math.min(r * 0.4, h * 0.2), bevelSegments: steps(2, 1), curveSegments: steps(6, 3) });
   g.rotateX(Math.PI / 2);
   g.translate(0, h, 0);
   return mesh(g, asMat(m));
