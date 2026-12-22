@@ -291,6 +291,9 @@ def plane(n, d):
 class Part:
     """One moulded piece. Give `f` and `box` (min, max corners), or `mesh` (verts, faces)."""
 
+    # Where the node really goes, if it is modelled off to one side to keep it out of its neighbours' bake.
+    home = None
+
     def __init__(self, node, mat, f=None, box=None, voxel=0.014, tris=600, mesh=None, name=''):
         self.node, self.mat, self.f, self.box, self.voxel, self.tris, self.mesh = node, mat, f, box, voxel, tris, mesh
         self.name = name or f'{node}.{mat}'
@@ -704,6 +707,7 @@ def forge(name, parts, looks=None, size=1024, pivots=None, lods=(), extrude=None
             if a in o.data.attributes:
                 o.data.attributes.remove(o.data.attributes[a])
         o.name = o.data.name = node
+        px, py, pz = next((p.home for p in parts if p.node == node and p.home), (px, py, pz))
         o.location = (px, -pz, py)
         counts[node] = [tri_count(o)]
         out.append(o)

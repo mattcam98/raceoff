@@ -35,8 +35,10 @@ export interface ToyDriver {
   lids: THREE.Object3D[];
   mouth: { idle: THREE.Object3D; open: THREE.Object3D; ow: THREE.Object3D };
   tail: THREE.Object3D | null;
-  /** A scarf, wings, a key: whatever else moves. */
+  /** A scarf, streaming behind. */
   extra: THREE.Object3D | null;
+  /** Left (+x) then right, or none. */
+  wings: THREE.Object3D[];
   arms: (ArmBones & { shoulder: THREE.Vector3 })[];
 }
 
@@ -796,8 +798,11 @@ const BODIES: Record<string, Omit<BodyParts, 'shell' | 'exhausts'> & { exhausts:
   truck: { wheelR: 0.7, wheelW: [0.52, 0.58], front: [0.98, 1.0], rear: [0.98, -1.0], seatY: 1.34, wheelAt: [0, 1.76, 0.22], knobbly: true, exhausts: [[-0.6, 2.18, -1.2], [0.6, 2.18, -1.2]], plate: [0, 1.06, -1.78], wheel: 'wheel_knobbly' },
 };
 
+/** The sheen of flock, plush or wool; the rest are glossy or bare. */
+const SHEEN: Record<string, number> = { zip: 0.35, bonk: 0.35, mochi: 0.35 };
+
 /** The modelled driver as one mesh of rigid pieces under `sprung`, its bones hung on the usual driver and head pivots. */
-function toyDriver(id: string, m: Model, sprung: THREE.Group, driver: THREE.Group): { toy: ToyDriver; head: THREE.Group } {
+function toyDriver(id: string, m: Model, sprung: THREE.Group, driver: THREE.Group): { toy: ToyDriver; head: THREE.Group; key: THREE.Object3D | null } {
   const bones: THREE.Object3D[] = [];
   const parts: { piece: string; bone: number; mirror?: boolean }[] = [];
   const at0 = new THREE.Vector3();
@@ -820,13 +825,15 @@ function toyDriver(id: string, m: Model, sprung: THREE.Group, driver: THREE.Grou
     mouth: { idle: bone('mouth', head, neck)!, open: bone('mouth_open', head, neck)!, ow: bone('mouth_ow', head, neck)! },
     tail: bone('tail', driver),
     extra: bone('extra', driver),
+    wings: ['wingL', 'wingR'].flatMap((n) => bone(n, driver) ?? []),
     arms: [1, -1].map((side) => {
       const [arm, fore, hand] = ['arm', 'fore', 'hand'].map((n) => bone(n, sprung, at0, side < 0)!);
       return { arm, fore, hand, side, shoulder: new THREE.Vector3(side * 0.33, 0.6, 0.02) };
     }),
   };
-  sprung.add(rigidMesh(`char_${id}`, m, parts, bones, toyMaterial(m, { sheen: 0.35, glow: 1.2 }), 2.6));
-  return { toy, head };
+  const key = bone('windup', driver);
+  sprung.add(rigidMesh(`char_${id}`, m, parts, bones, toyMaterial(m, { sheen: SHEEN[id] ?? 0, glow: 1.2 }), 2.6));
+  return { toy, head, key };
 }
 
 // ---------------------------------------------------------------- build
@@ -864,7 +871,7 @@ export function buildKart(character: { id: string; color: string; accent: string
   let head: THREE.Group;
   let eyes: THREE.Group | null = null;
   let catchlights: THREE.Object3D | null = null;
-  if (driverModel) ({ toy, head } = toyDriver(character.id, driverModel, sprung, driver));
+  if (driverModel) ({ toy, head, key } = toyDriver(character.id, driverModel, sprung, driver));
   else {
     const built = buildTorso(character.id, character.color, character.accent);
     key = built.key;

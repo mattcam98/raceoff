@@ -233,6 +233,10 @@ function animateToy(rig: KartRig, toy: ToyDriver, k: Kart, time: number, step: n
     toy.extra.rotation.set(-0.9 * (1 - wind) + Math.sin(time * 17 + k.index) * 0.13 * wind + 0.1, a.tail * 0.8 + Math.sin(time * 11 + k.index) * 0.1 * wind, 0);
   }
 
+  // Wings fold back with speed, beat on a boost and spread when pleased.
+  const beat = Math.sin(time * (s.boosting || joy ? 26 : 5) + k.index) * (s.boosting || joy ? 0.3 : 0.07);
+  for (const [i, w] of toy.wings.entries()) w.rotation.set(0, (i ? -1 : 1) * (0.35 * Math.min(1, s.sp) - (joy ? 0.3 : 0) + beat), (i ? -1 : 1) * beat * 0.5);
+
   // Hands on the wheel, or in the air.
   for (const arm of toy.arms) {
     const shoulder = tmpA.copy(arm.shoulder).applyMatrix4(rig.driver.matrix);
