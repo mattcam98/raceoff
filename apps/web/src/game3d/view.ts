@@ -92,6 +92,8 @@ const SHADOW_TEXEL = 0.1;
 const MAX_SHADOW = 4096;
 /** Ways up to try for the shadow camera; the sun is never straight overhead, so none is along its view. */
 const SHADOW_UPS = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 1).normalize(), new THREE.Vector3(1, 0, -1).normalize()];
+/** How long the lobby's track choice has to rest before its world is built. */
+const BROWSE_MS = 300;
 /** Wraps the shield's clock where its sin(uTime * 3) comes round seamlessly. */
 const SHIELD_PERIOD = 32 * Math.PI;
 
@@ -134,6 +136,9 @@ export class GameView {
   /** Each kart's drift spark level last frame, to burst when it goes up. */
   private sparkLevels: number[] = [];
   private race: Race | null = null;
+  /** Showing the lobby's demo race, and the timer for the track being browsed to. */
+  private lobby = false;
+  private browsing: number | undefined;
   private track: Track | null = null;
   readonly fx = new Fx();
   readonly skids = new Skids();
@@ -239,8 +244,19 @@ export class GameView {
 
   // ---------------------------------------------------------------- setup
 
-  /** Swap in a race on a track. `viewers` are the kart indexes that get a viewport. */
+  /**
+   * Swap in a race on a track. `viewers` are the kart indexes that get a viewport. Building a track's world holds
+   * everything up for a second or so, so while someone flicks through the lobby's tracks it waits until they stop.
+   */
   setRace(race: Race, viewers: number[], layout: Layout) {
+    window.clearTimeout(this.browsing);
+    const lobby = layout === 'cinema' && !viewers.length;
+    if (lobby && this.lobby && this.track !== race.track) this.browsing = window.setTimeout(() => this.swapRace(race, viewers, layout), BROWSE_MS);
+    else this.swapRace(race, viewers, layout);
+    this.lobby = lobby;
+  }
+
+  private swapRace(race: Race, viewers: number[], layout: Layout) {
     const track = race.track;
     // The outgoing race's models are freed only after the new ones are compiled: their shader programs stay alive
     // meanwhile, so whatever the new race shares with the old is not compiled all over again.
@@ -1061,6 +1077,7 @@ export class GameView {
   }
 
   dispose() {
+    window.clearTimeout(this.browsing);
     this.unsubscribe();
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
@@ -1073,7 +1090,13 @@ export class GameView {
       this.headlights.geometry.dispose();
       (this.headlights.material as THREE.Material).dispose();
     }
+    this.sun.dispose();
     this.post.dispose();
     this.renderer.dispose();
+    // A browser keeps only so many contexts (16 in Chrome) and is slow to collect them, so hand this one back.
+    // Not if the canvas is staying: React's development double-mount, or another room in the same view, reuses it.
+    window.setTimeout(() => {
+      if (!this.canvas.isConnected) this.renderer.forceContextLoss();
+    });
   }
 }
