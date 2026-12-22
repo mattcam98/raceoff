@@ -6,7 +6,7 @@
  */
 import {
   IDLE_STATUS, type AdminStatus, type AdminView, type ClientToServerEvents, type ServerSettings, type CreateRoomResponse, type GameStatus, type HapticKind, type Hud, type JoinResponse,
-  type GiantKind, type GiantMove, type MenuCommand, type RelayedInput, type RoomView, type ServerToClientEvents,
+  type CommandWhen, type GiantKind, type GiantMove, type MenuCommand, type RelayedInput, type RoomSettingsPatch, type RoomView, type ServerToClientEvents,
 } from '@raceoff/shared';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { io, type Socket } from 'socket.io-client';
@@ -104,7 +104,7 @@ abstract class Link {
 
 export class TvLink extends Link {
   onInput: (input: RelayedInput) => void = () => {};
-  onCommand: (cmd: { pid: string; cmd: MenuCommand }) => void = () => {};
+  onCommand: (cmd: { pid: string; cmd: MenuCommand; when?: CommandWhen }) => void = () => {};
   onGiant: (move: GiantMove & { pid: string }) => void = () => {};
 
   constructor(code: string, key: string) {
@@ -138,6 +138,12 @@ export class PhoneLink extends Link {
   onHud: (hud: Hud) => void = () => {};
   onHaptic: (kind: HapticKind) => void = () => {};
   latestHud: Hud | null = null;
+  /**
+   * Choices made while offline: only the latest of each, sent once on reconnecting. Left to itself socket.io
+   * keeps every tap and replays them all.
+   */
+  private unsent = new Map<string, () => void>();
+  private unsentSettings: RoomSettingsPatch = {};
 
   constructor(
     code: string,
@@ -150,6 +156,12 @@ export class PhoneLink extends Link {
       this.onHud(h);
     });
     this.socket.on('haptic', (k) => this.onHaptic(k));
+    this.onConnect = () => {
+      const late = [...this.unsent.values()];
+      this.unsent.clear();
+      for (const send of late) send();
+      this.unsentSettings = {};
+    };
   }
 
   protected override statusChanged(game: GameStatus) {
@@ -160,13 +172,26 @@ export class PhoneLink extends Link {
   input = (s: number, b: number, i: number) => {
     if (this.socket.connected) this.socket.volatile.emit('p:input', { s, b, i });
   };
-  pick = (character: string, body: string) => this.socket.emit('p:pick', { character, body });
-  ready = (ready: boolean) => this.socket.emit('p:ready', ready);
-  settings = (patch: Parameters<ClientToServerEvents['p:settings']>[0]) => this.socket.emit('p:settings', patch);
-  command = (cmd: MenuCommand) => this.socket.emit('p:command', cmd);
-  rename = (name: string) => this.socket.emit('p:rename', name);
-  leave = () => this.socket.emit('p:leave');
-  giant = (kind: GiantKind, target: number) => this.socket.emit('p:giant', { kind, target });
+  private latest(what: string, send: () => void) {
+    if (this.socket.connected) send();
+    else this.unsent.set(what, send);
+  }
+  pick = (character: string, body: string) => this.latest('pick', () => this.socket.emit('p:pick', { character, body }));
+  ready = (ready: boolean) => this.latest('ready', () => this.socket.emit('p:ready', ready));
+  rename = (name: string) => this.latest('rename', () => this.socket.emit('p:rename', name));
+  leave = () => this.latest('leave', () => this.socket.emit('p:leave'));
+  settings = (patch: RoomSettingsPatch) => {
+    const all = this.socket.connected ? patch : (this.unsentSettings = { ...this.unsentSettings, ...patch });
+    this.latest('settings', () => this.socket.emit('p:settings', all));
+  };
+  // Only good at the moment they are made: dropped while offline. A menu tap also says which screen it was made on.
+  command = (cmd: MenuCommand) => {
+    const { phase, raceIndex } = this.getSnapshot().game;
+    if (this.socket.connected) this.socket.emit('p:command', cmd, { phase, raceIndex });
+  };
+  giant = (kind: GiantKind, target: number) => {
+    if (this.socket.connected) this.socket.emit('p:giant', { kind, target });
+  };
 }
 
 export function useLink<L extends Link>(link: L | null): LinkSnapshot | null {

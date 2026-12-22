@@ -6,7 +6,7 @@
  */
 import {
   BODIES, BTN, CHARACTERS, characterById, cupTracks, GIANT_COST, GIANT_MAX_CHARGE, GIANT_RECHARGE, GP_POINTS, TRACKS, trackById,
-  type GameStatus, type GiantHud, type GiantMove, type HapticKind, type Hud as PhoneHud, type MenuCommand, type PlayerInfo, type RecordNews, type RoomSettings,
+  type GameStatus, type CommandWhen, type GiantHud, type GiantMove, type HapticKind, type Hud as PhoneHud, type MenuCommand, type PlayerInfo, type RecordNews, type RoomSettings,
   type RoomView, type Standing,
 } from '@raceoff/shared';
 import { AiDriver, getTrack, NO_INPUT, Race, rng, STEP, type KartInput, type RaceEvent, type RacerSpec } from '@raceoff/game';
@@ -58,6 +58,8 @@ const INTRO_SECONDS = 4.4;
 const QUIET_NEUTRAL = 0.5;
 /** And for this long: a computer drives its kart until it speaks again. */
 const QUIET_TAKEOVER = 3;
+/** Seconds a new menu screen ignores taps: the second of a double tap was meant for the screen before. */
+const TAP_GUARD = 0.6;
 /** How long the race runs on for the giants once every human is home, unless the computers finish first. */
 const GIANT_TIME = 30;
 const RESULTS_AUTO = 18;
@@ -83,6 +85,7 @@ export class Director {
   private engines: (EngineVoice | null)[] = [];
   private driftLevels: number[] = [];
   private finalLapPlayed = false;
+  /** Seconds in this phase. */
   private phaseT = 0;
   private acc = 0;
   private last = 0;
@@ -122,7 +125,7 @@ export class Director {
       p.itemSeen = i.i;
       p.quiet = 0;
     };
-    link.onCommand = ({ cmd }) => this.command(cmd);
+    link.onCommand = ({ cmd, when }) => this.tap(cmd, when);
     link.onGiant = (move) => this.giantMove(move);
     view.onLayout = (rects) => this.hud.layout(rects);
   }
@@ -141,6 +144,7 @@ export class Director {
   };
   getState = () => this.state;
   private set(patch: Partial<DirectorState>) {
+    if (patch.phase && patch.phase !== this.state.phase) this.phaseT = 0;
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((fn) => fn());
   }
@@ -214,6 +218,15 @@ export class Director {
   }
 
   // ---------------------------------------------------------------- commands
+
+  /** A menu button, pressed on the TV or (saying on which screen) on the host's phone. */
+  tap(cmd: MenuCommand, when?: CommandWhen) {
+    const { phase, raceIndex } = this.state;
+    // Pausing and resuming mean the same wherever they arrive.
+    if (cmd !== 'pause' && cmd !== 'resume' && when && (when.phase !== phase || when.raceIndex !== raceIndex)) return;
+    if ((phase === 'results' || phase === 'standings' || phase === 'podium') && this.phaseT < TAP_GUARD) return;
+    this.command(cmd);
+  }
 
   command(cmd: MenuCommand) {
     const phase = this.state.phase;
@@ -507,10 +520,8 @@ export class Director {
     const paused = this.state.paused;
 
     if (race && !paused) {
-      if (phase === 'intro') {
-        this.phaseT += dt;
-        if (this.phaseT >= INTRO_SECONDS) this.toRace();
-      }
+      this.phaseT += dt;
+      if (phase === 'intro' && this.phaseT >= INTRO_SECONDS) this.toRace();
       const stepping = phase === 'lobby' || phase === 'race' || phase === 'results' || phase === 'standings';
       if (stepping) {
         this.acc += dt;

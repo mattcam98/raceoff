@@ -7,7 +7,7 @@
  * only ever speak for its own player, and only the VIP can change settings.
  */
 import {
-  BodyIdSchema, CharacterIdSchema, CHARACTERS, GameStatusSchema, GiantMoveSchema, HAPTIC_KINDS, HudsSchema, IDLE_STATUS, InputSchema, MAX_PLAYERS,
+  BodyIdSchema, CharacterIdSchema, CHARACTERS, CommandWhenSchema, GameStatusSchema, GiantMoveSchema, HAPTIC_KINDS, HudsSchema, IDLE_STATUS, InputSchema, MAX_PLAYERS,
   MenuCommandSchema, NameSchema, PickSchema, RaceReportSchema, RoomSettingsPatchSchema, RoomSettingsSchema,
   type ClientToServerEvents, type GameStatus, type LiveRoomView, type PlayerInfo, type RoomSettings, type RoomView, type ServerToClientEvents,
 } from '@raceoff/shared';
@@ -350,10 +350,11 @@ export class Room {
       if (this.vip !== playerId) return;
       this.applySettings(patch);
     });
-    socket.on('p:command', (raw) => {
+    socket.on('p:command', (raw, rawWhen) => {
       const cmd = MenuCommandSchema.safeParse(raw);
-      if (!cmd.success || this.vip !== playerId || !this.tv) return;
-      this.tv.emit('command', { pid: playerId, cmd: cmd.data });
+      const when = CommandWhenSchema.safeParse(rawWhen);
+      if (!cmd.success || !when.success || this.vip !== playerId || !this.tv) return;
+      this.tv.emit('command', { pid: playerId, cmd: cmd.data, when: when.data });
     });
     // A giant's move goes to the TV, which runs the race and decides whether it can happen.
     socket.on('p:giant', (raw) => {

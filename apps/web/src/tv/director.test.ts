@@ -68,3 +68,35 @@ describe('a phone that goes quiet', () => {
     expect(s.away.get(s.kart('ann').index)).toBe('PHONE DISCONNECTED');
   });
 });
+
+describe('menu taps', () => {
+  /** A one-lap cup race run to its results. */
+  const atResults = () => {
+    const s = stage({ mode: 'gp' });
+    s.setRoom([player('ann', 0)]);
+    s.start();
+    s.run(480, () => s.phase === 'results');
+    return s;
+  };
+  const tap = (s: ReturnType<typeof stage>, phase: 'results' | 'standings') => s.link.onCommand({ pid: 'ann', cmd: 'next', when: { phase, raceIndex: 0 } });
+
+  it('does not skip the standings on a double tap of Next', () => {
+    const s = atResults();
+    s.run(1);
+    // Both taps made on the results screen.
+    tap(s, 'results');
+    s.run(1);
+    tap(s, 'results');
+    expect(s.phase).toBe('standings');
+    // The phone is quick: its second tap lands on the Next button of the standings that have just appeared.
+    const quick = atResults();
+    quick.run(1);
+    tap(quick, 'results');
+    quick.run(0.2);
+    tap(quick, 'standings');
+    expect(quick.phase).toBe('standings');
+    quick.run(1);
+    tap(quick, 'standings');
+    expect(quick.phase).toBe('intro');
+  });
+});

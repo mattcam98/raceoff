@@ -3,7 +3,7 @@
  * view and HUD, and a clock the test moves. Used by the director's tests only.
  */
 import {
-  CHARACTERS, DEFAULT_SETTINGS, type GameStatus, type GiantMove, type Hud as PhoneHud, type MenuCommand, type PlayerInfo, type RaceReport, type RelayedInput,
+  CHARACTERS, DEFAULT_SETTINGS, type CommandWhen, type GameStatus, type GiantMove, type Hud as PhoneHud, type MenuCommand, type PlayerInfo, type RaceReport, type RelayedInput,
   type RoomSettings, type RoomView,
 } from '@raceoff/shared';
 import type { GameView } from '../game3d/view';
@@ -31,7 +31,7 @@ export function stage(settings: Partial<RoomSettings> = {}) {
   const sent = { status: [] as GameStatus[], huds: {} as Record<string, PhoneHud>, reports: [] as RaceReport[], haptics: [] as string[] };
   const link = {
     onInput: (_: RelayedInput) => {},
-    onCommand: (_: { pid: string; cmd: MenuCommand }) => {},
+    onCommand: (_: { pid: string; cmd: MenuCommand; when?: CommandWhen }) => {},
     onGiant: (_: GiantMove & { pid: string }) => {},
     onConnect: () => {},
     status: (s: GameStatus) => sent.status.push(s),

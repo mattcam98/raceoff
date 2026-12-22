@@ -170,15 +170,15 @@ export function Results({ state, director, room }: { state: DirectorState; direc
           <Countdown seconds={state.autoIn} />
           {single ? (
             <>
-              <button className="btn btn--ghost" onClick={() => director.command('lobby')}>
+              <button className="btn btn--ghost" onClick={() => director.tap('lobby')}>
                 Lobby
               </button>
-              <button className="btn btn--go" onClick={() => director.command('again')}>
+              <button className="btn btn--go" onClick={() => director.tap('again')}>
                 Race again
               </button>
             </>
           ) : (
-            <button className="btn btn--go" onClick={() => director.command('next')}>
+            <button className="btn btn--go" onClick={() => director.tap('next')}>
               Standings
             </button>
           )}
@@ -221,10 +221,10 @@ export function Standings({ state, director, room }: { state: DirectorState; dir
         </ol>
         <footer>
           <Countdown seconds={state.autoIn} />
-          <button className="btn btn--ghost" onClick={() => director.command('lobby')}>
+          <button className="btn btn--ghost" onClick={() => director.tap('lobby')}>
             Quit cup
           </button>
-          <button className="btn btn--go" onClick={() => director.command('next')}>
+          <button className="btn btn--go" onClick={() => director.tap('next')}>
             {last ? 'Trophy ceremony' : 'Next race'}
           </button>
         </footer>
@@ -269,10 +269,10 @@ export function Podium({ state, director, room }: { state: DirectorState; direct
         })}
       </ol>
       <footer>
-        <button className="btn btn--ghost" onClick={() => director.command('lobby')}>
+        <button className="btn btn--ghost" onClick={() => director.tap('lobby')}>
           Back to lobby
         </button>
-        <button className="btn btn--go" onClick={() => director.command('again')}>
+        <button className="btn btn--go" onClick={() => director.tap('again')}>
           Play the cup again
         </button>
       </footer>

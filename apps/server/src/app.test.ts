@@ -168,6 +168,15 @@ describe('play', () => {
     const cmd = next(tv, 'command');
     vip.emit('p:command', 'start');
     expect((await cmd)[0].cmd).toBe('start');
+
+    // With the screen it was made on, which is checked like everything else.
+    const cmds: unknown[] = [];
+    tv.on('command', (c) => cmds.push(c));
+    vip.emit('p:command', 'next', { phase: 'nowhere', raceIndex: 0 } as never);
+    const last = next(tv, 'command');
+    vip.emit('p:command', 'next', { phase: 'results', raceIndex: 1 });
+    await last;
+    expect(cmds).toEqual([{ pid: expect.any(String), cmd: 'next', when: { phase: 'results', raceIndex: 1 } }]);
   });
 
   it('passes the TV’s status to every phone and dashboards to one', async () => {

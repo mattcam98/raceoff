@@ -346,6 +346,9 @@ export const NameSchema = z.string().trim().min(1).max(NAME_MAX);
 /** What a VIP phone can ask the TV to do between races. */
 export const MenuCommandSchema = z.enum(['start', 'next', 'again', 'lobby', 'skip', 'pause', 'resume']);
 export type MenuCommand = z.infer<typeof MenuCommandSchema>;
+/** The screen a menu tap was made on. The TV ignores a tap meant for a screen that has gone. */
+export const CommandWhenSchema = z.object({ phase: z.enum(PHASES), raceIndex: z.number() }).optional();
+export type CommandWhen = z.infer<typeof CommandWhenSchema>;
 
 export interface Ack<T = undefined> {
   ok: boolean;
@@ -361,7 +364,7 @@ export interface ServerToClientEvents {
   haptic: (kind: HapticKind) => void;
   /** To the TV. */
   input: (input: RelayedInput) => void;
-  command: (cmd: { pid: string; cmd: MenuCommand }) => void;
+  command: (cmd: { pid: string; cmd: MenuCommand; when?: CommandWhen }) => void;
   giant: (move: GiantMove & { pid: string }) => void;
   bye: (reason: string) => void;
 }
@@ -382,7 +385,7 @@ export interface ClientToServerEvents {
   'p:pick': (pick: { character: string; body: string }) => void;
   'p:ready': (ready: boolean) => void;
   'p:settings': (patch: RoomSettingsPatch) => void;
-  'p:command': (cmd: MenuCommand) => void;
+  'p:command': (cmd: MenuCommand, when?: CommandWhen) => void;
   'p:rename': (name: string) => void;
   'p:giant': (move: GiantMove) => void;
   'p:leave': () => void;
