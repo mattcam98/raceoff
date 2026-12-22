@@ -17,7 +17,7 @@ import { headlightTexture } from './fxTextures';
 import { ItemsView } from './items3d';
 import { animateKart } from './kartAnim';
 import { buildKart, type KartRig } from './kartModel';
-import { overWalls } from './overWalls';
+import { overWalls, stoodInFront } from './overWalls';
 import { Post, type PostView } from './post';
 import { Quality, TIERS, type QualityMode } from './quality';
 import { roomUniforms } from './rooms';
@@ -26,6 +26,7 @@ import { tex } from './textures';
 import type { Theme } from './themes';
 import { buildWorld, type World } from './world';
 import { options, reducedMotion } from '../lib/options';
+import { frame, onScreen, PITCH, tagAt, type Tag } from './sharedView';
 
 export type CameraMode = 'chase' | 'intro' | 'cinema' | 'podium';
 export type Layout = 'split' | 'shared' | 'cinema';
@@ -146,7 +147,8 @@ export class GameView {
   readonly skids = new Skids();
   private chases: Chase[] = [];
   private overview = new THREE.PerspectiveCamera(50, 16 / 9, 1, 3000);
-  private overviewPos = new THREE.Vector3();
+  /** How far the shared camera is from what it looks at; 0 before its first frame of a race. */
+  private overviewDist = 0;
   private overviewLook = new THREE.Vector3();
   private cinema = new THREE.PerspectiveCamera(55, 1, 0.5, 3000);
   private cinemaKart = 0;
@@ -203,6 +205,8 @@ export class GameView {
   private confettiT = 0;
   /** Fired when the viewport layout changes, so the HUD can follow. */
   onLayout: (rects: ViewportRect[]) => void = () => {};
+  /** Every frame of the shared view: where each player's name tag goes. */
+  onTags: (tags: Tag[]) => void = () => {};
 
   constructor(private canvas: HTMLCanvasElement) {
     // The scene is multisampled in its own buffer and the screen only ever gets one full-screen picture, drawn with
@@ -361,7 +365,7 @@ export class GameView {
     this.layout = layout;
     this.chases = viewers.map((kart) => this.makeChase(kart));
     // The overview starts over this race's karts, rather than gliding over from wherever the last race ended.
-    this.overviewPos.set(0, 0, 0);
+    this.overviewDist = 0;
     this.cinemaKart = viewers[0] ?? 0;
     this.cinemaT = 0;
     this.introT = 0;
@@ -724,6 +728,7 @@ export class GameView {
       cam.zoom = Math.min(1, r.h / this.height);
       this.renderer.render(this.scene, cam);
       cam.zoom = 1;
+      for (const t of this.world.tall) t.obj.visible = true;
     }
     this.post.end(views, this.time);
     this.count(dt);
@@ -758,6 +763,8 @@ export class GameView {
       if (hide) cam.layers.disable(KART_LAYER + i);
       else cam.layers.enable(KART_LAYER + i);
     }
+    // Shown again once this view is drawn.
+    if (f) for (const t of this.world!.tall) if (stoodInFront(f.x, f.z, cam.position.x, cam.position.z, t.x, t.z, t.r)) t.obj.visible = false;
   }
 
   /** Frame intervals and shader compiles, for diag(). */
@@ -780,7 +787,7 @@ export class GameView {
       return c.camera;
     }
     if (r.kart === -1) {
-      this.updateOverview(dt);
+      this.updateOverview(dt, r.w / r.h);
       return this.overview;
     }
     if (this.cameraMode === 'intro') this.updateIntro(dt);
@@ -914,44 +921,37 @@ export class GameView {
     return this.chases.find((c) => c.kart === r.kart)?.blur ?? 0;
   }
 
-  /** One camera over the table that keeps every human in shot. */
-  private updateOverview(dt: number) {
+  /**
+   * One camera over the table with every human still racing in shot, as close as that allows, and clear of the
+   * players' numbers in the corners (sharedView.ts).
+   */
+  private updateOverview(dt: number, aspect: number) {
     const race = this.race!;
     const humans = race.karts.filter((k) => !k.cpu);
-    const focus = humans.length ? humans : race.karts.filter((k) => k.place <= 3);
-    // Frame the box round everyone, across and along, by the lens and the screen's shape: a wide screen fits
-    // karts far apart side to side, and nobody at the edge of the table falls out of shot.
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minZ = Infinity;
-    let maxZ = -Infinity;
-    let cy = 0;
-    for (const k of focus) {
-      minX = Math.min(minX, k.x);
-      maxX = Math.max(maxX, k.x);
-      minZ = Math.min(minZ, k.z);
-      maxZ = Math.max(maxZ, k.z);
-      cy += k.y;
-    }
-    cy /= focus.length;
-    const cx = (minX + maxX) / 2;
-    const cz = (minZ + maxZ) / 2;
-    const hx = Math.max(28, (maxX - minX) / 2 + 14);
-    const hz = Math.max(28, (maxZ - minZ) / 2 + 14);
-    const PITCH = 1.07; // looking about 61 degrees down
+    const racing = humans.filter((k) => !k.finished);
+    const focus = racing.length ? racing : humans.length ? humans : race.karts.filter((k) => k.place <= 3);
     const tanV = Math.tan(THREE.MathUtils.degToRad(this.overview.fov / 2));
-    const tanH = tanV * Math.max(0.5, this.overview.aspect);
-    // The far side of the box looks smaller than the near side, hence the extra on the depth.
-    const dist = Math.min(300, Math.max(hx / tanH, (hz * Math.sin(PITCH) * 1.15) / tanV) + 8);
-    const want = tmpV2.set(cx, cy + dist * Math.sin(PITCH), cz + dist * Math.cos(PITCH));
-    if (this.overviewPos.lengthSq() === 0) {
-      this.overviewPos.copy(want);
-      this.overviewLook.set(cx, cy, cz);
+    const tanH = tanV * aspect;
+    // A kart that falls off the table is watched from the edge.
+    const at = (k: Kart, y = 0) => ({ x: k.x, y: Math.max(k.y, this.track!.def.floorY) + y, z: k.z });
+    // Each kart, the tag over it, and the road it is about to reach.
+    const want = frame(focus.flatMap((k) => [at(k), at(k, 4), { ...at(k), x: k.x + k.vx * 0.8, z: k.z + k.vz * 0.8 }]), tanV, tanH);
+    const look = this.overviewLook;
+    if (this.overviewDist === 0) {
+      this.overviewDist = want.dist;
+      look.set(want.look.x, want.look.y, want.look.z);
     }
-    this.overviewPos.set(damp(this.overviewPos.x, want.x, 3, dt), damp(this.overviewPos.y, want.y, 2, dt), damp(this.overviewPos.z, want.z, 3, dt));
-    this.overviewLook.set(damp(this.overviewLook.x, cx, 4, dt), damp(this.overviewLook.y, cy, 4, dt), damp(this.overviewLook.z, cz - 4, 4, dt));
-    this.overview.position.copy(this.overviewPos);
-    this.overview.lookAt(this.overviewLook);
+    // Quick to draw back, so nobody is left out; slow to close in, so the picture does not pump.
+    this.overviewDist = damp(this.overviewDist, want.dist, want.dist > this.overviewDist ? 5 : 1.2, dt);
+    look.set(damp(look.x, want.look.x, 4, dt), damp(look.y, want.look.y, 4, dt), damp(look.z, want.look.z, 4, dt));
+    this.overview.position.set(look.x, look.y + this.overviewDist * Math.sin(PITCH), look.z + this.overviewDist * Math.cos(PITCH));
+    this.overview.lookAt(look);
+    if (this.layout !== 'shared') return;
+    const tags = humans.map((k) => {
+      const p = this.rigs[k.index].root.position;
+      return tagAt(k.index, onScreen({ x: p.x, y: p.y + 3, z: p.z }, look, this.overviewDist, tanV, tanH));
+    });
+    this.onTags(tags.filter((t) => t.away === null || !race.karts[t.kart].finished));
   }
 
   /**

@@ -22,6 +22,8 @@ import { themeFor, type Theme } from './themes';
 export interface World {
   group: THREE.Group;
   theme: Theme;
+  /** Hazards big enough to fill a chase camera that is under or behind one. */
+  tall: { obj: THREE.Object3D; x: number; z: number; r: number }[];
   update(time: number, dt: number, hazards: HazardState[]): void;
   dispose(): void;
 }
@@ -766,10 +768,10 @@ function buildHazard(track: Track, st: HazardState): HazardView {
       arm.add(at(cyl(r * 0.85, r * 0.85, r * 2, mat('#e63946', { shiny: 50 }), 16), -r, 0, -pivotZ, 0, 0, Math.PI / 2));
       root.add(at(box(3, pivotY + 1, 3, mat('#5c3d2e')), 0, 0, pivotZ));
     } else {
-      const c = mat('#2b2d42', { shiny: 70 });
+      const c = mat('#f2452d', { shiny: 70 });
       arm.add(at(slab(r * 1.9, 2.2, pivotZ + r * 1.2, 1, c), 0, -1.4, -(pivotZ + r * 1.2) / 2));
       arm.add(at(box(r * 1.5, 0.5, r * 2.2, mat('#c9ced6', { shiny: 90 })), 0, -1.9, -pivotZ));
-      root.add(at(slab(r * 2, 1.2, r * 2.4, 1, c), 0, 0, pivotZ));
+      root.add(at(slab(r * 2, 1.2, r * 2.4, 1, mat('#231f2b', { shiny: 40 })), 0, 0, pivotZ));
       root.add(at(box(2.4, pivotY, 2.4, c), 0, 0, pivotZ));
     }
     arm.position.set(0, pivotY, pivotZ);
@@ -933,6 +935,8 @@ export function buildWorld(track: Track): World {
 
   const hazardViews = track.hazards.map((h) => buildHazard(track, hazardAt(h, 0)));
   for (const hv of hazardViews) dyn.add(hv.obj);
+  // Its danger spot and its hinge.
+  const tall = track.hazards.flatMap((h, i) => (h.kind === 'stomper' ? [0, 2.2].map((hinge) => ({ obj: hazardViews[i].obj, x: h.x ?? 0, z: (h.z ?? 0) + h.r * hinge, r: h.r * 1.2 })) : []));
 
   const group = new THREE.Group();
   const baked = bake(stat, 'static');
@@ -954,6 +958,7 @@ export function buildWorld(track: Track): World {
 
   let disposed = false;
   return {
+    tall,
     group,
     theme,
     update(time, dt, hazards) {

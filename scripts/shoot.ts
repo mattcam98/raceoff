@@ -13,6 +13,7 @@ import { chromium, devices, type Page } from '@playwright/test';
 import { TRACKS } from '@raceoff/shared';
 import type { Socket } from 'socket.io-client';
 import { browser as launch, joinBySocket, runAhead, startServer, tvStorage } from './harness';
+import { readTv } from './tvText';
 
 declare global {
   interface Window {
@@ -213,6 +214,7 @@ try {
 
   mkdirSync(dirname(out), { recursive: true });
   await (phone ?? tv).screenshot({ path: out });
+  const tvText = await readTv(tv);
   const diag = await tv.evaluate(() => {
     const gl = window.raceoff.view.renderer.getContext() as WebGL2RenderingContext;
     const info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -222,7 +224,7 @@ try {
   const { renderer, calls, triangles, textures, programs, geometries, buffer, pixelRatio, msaa, dof, viewports } = diag;
   const report: Record<string, unknown> = {
     options: { mode, track, humans, camera, at, size: `${width}x${height}`, quality, pr, seed, phone: o.phone },
-    renderer, calls, triangles, textures, programs, geometries, buffer, pixelRatio, msaa, dof, viewports,
+    renderer, calls, triangles, textures, programs, geometries, buffer, pixelRatio, msaa, dof, viewports, tvText,
   };
   await tv.evaluate(() => {
     const { director } = window.raceoff;

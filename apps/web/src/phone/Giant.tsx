@@ -4,11 +4,12 @@
  * gobstopper where they are heading, or a flick to help them along. The TV
  * runs the race and has the last word on every move; this only asks.
  */
-import { GIANT_COST, GIANT_MAX_CHARGE, PLAYER_COLORS, type GiantHud, type GiantKind } from '@raceoff/shared';
+import { GIANT_COST, GIANT_MAX_CHARGE, PLAYER_COLORS, PLAYER_LABELS, type GiantHud, type GiantKind } from '@raceoff/shared';
 import { useEffect, useState } from 'react';
 import type { PhoneLink } from '../lib/net';
-import { GIANT_ICONS, ITEM_ICONS, ordinal, portrait } from '../ui/art';
+import { GIANT_ICONS, ITEM_ICONS, ordinal } from '../ui/art';
 import { Icon } from '../ui/Icon';
+import { Face } from '../ui/Racer';
 import { buzz } from './haptics';
 
 const MOVES: { kind: GiantKind; name: string; what: string }[] = [
@@ -64,12 +65,12 @@ export function GiantPanel({ link, giant, place, vip }: { link: PhoneLink; giant
             key={m.kind}
             role="radio"
             aria-checked={kind === m.kind}
-            className={`giant__move giant__move--${m.kind}${kind === m.kind ? ' is-on' : ''}`}
+            className={`giant__move${kind === m.kind ? ' is-on' : ''}`}
             onClick={() => (buzz('tick'), setKind(m.kind))}
           >
             <Art svg={GIANT_ICONS[m.kind]} />
             <b>{m.name}</b>
-            <small>{'●'.repeat(GIANT_COST[m.kind])}</small>
+            <small aria-label={`Costs ${GIANT_COST[m.kind]}`}>{'●'.repeat(GIANT_COST[m.kind])}</small>
           </button>
         ))}
       </div>
@@ -82,7 +83,7 @@ export function GiantPanel({ link, giant, place, vip }: { link: PhoneLink; giant
             </span>
           )}
           {canEnd && (
-            <button className="btn btn--ghost btn--tiny" onClick={() => link.command('skip')}>
+            <button className="btn btn--tiny" onClick={() => link.command('skip')}>
               Finish the race now <Icon name="skip" />
             </button>
           )}
@@ -95,13 +96,18 @@ export function GiantPanel({ link, giant, place, vip }: { link: PhoneLink; giant
           <li key={t.k}>
             <button
               className={`giant__target${t.safe ? ' is-safe' : ''}${ready ? '' : ' is-wait'}`}
-              style={{ '--tc': t.slot >= 0 ? PLAYER_COLORS[t.slot] : 'transparent' } as React.CSSProperties}
               onClick={() => use(t)}
             >
               <b className="giant__place">{ordinal(t.place)}</b>
-              <i dangerouslySetInnerHTML={{ __html: portrait(t.character) }} />
+              <Face character={t.character} />
               <span>{t.name}</span>
-              {t.cpu ? <small>CPU</small> : <small className="giant__player">PLAYER</small>}
+              {t.slot >= 0 && !t.cpu ? (
+                <em className="tag" style={{ '--pc': PLAYER_COLORS[t.slot] } as React.CSSProperties}>
+                  {PLAYER_LABELS[t.slot]}
+                </em>
+              ) : (
+                <small>Computer</small>
+              )}
               <Art svg={t.safe ? ITEM_ICONS.shield : GIANT_ICONS[kind]} className="giant__go" />
             </button>
           </li>

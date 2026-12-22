@@ -115,12 +115,12 @@ export const CUPS = [
 export type CupId = (typeof CUPS)[number]['id'];
 
 export const TRACKS = [
-  { id: 'breakfast', name: 'Breakfast Bend', place: 'The kitchen table', cup: 'home', color: '#ff5d5d', blurb: 'Round the cereal bowl, through the milk, off the toast.' },
-  { id: 'desk', name: 'Office Overdrive', place: 'The study desk', cup: 'home', color: '#5d8bff', blurb: 'Pencil barriers, a book jump and a stapler that bites.' },
-  { id: 'bath', name: 'Bubble Bath Bay', place: 'The bathroom', cup: 'home', color: '#3ad1c5', blurb: 'Slippery soap, a sponge ramp and a leap over the tub.' },
-  { id: 'sandbox', name: 'Sandcastle Circuit', place: 'The garden', cup: 'wild', color: '#f2b64a', blurb: 'Sand, sprinklers and a moat jump by the castle.' },
-  { id: 'toybox', name: 'Toybox Tangle', place: 'The playroom floor', cup: 'wild', color: '#b07cff', blurb: 'Dodge the toy train and the spinning top.' },
-  { id: 'garage', name: 'Grease Lightning', place: 'The garage at night', cup: 'wild', color: '#ff9f1c', blurb: 'Oil slicks, rolling paint cans and a big ramp jump.' },
+  { id: 'breakfast', name: 'Breakfast Bend', place: 'The kitchen table', cup: 'home', color: '#d9382a', blurb: 'Round the cereal bowl, through the milk, off the toast.' },
+  { id: 'desk', name: 'Office Overdrive', place: 'The study desk', cup: 'home', color: '#3f8a62', blurb: 'Pencil barriers, a book jump and a stapler that bites.' },
+  { id: 'bath', name: 'Bubble Bath Bay', place: 'The bathroom', cup: 'home', color: '#8fcec2', blurb: 'Slippery soap, a sponge ramp and a leap over the tub.' },
+  { id: 'sandbox', name: 'Sandcastle Circuit', place: 'The garden', cup: 'wild', color: '#e7c07a', blurb: 'Sand, sprinklers and a moat jump by the castle.' },
+  { id: 'toybox', name: 'Toybox Tangle', place: 'The playroom floor', cup: 'wild', color: '#2f5dc9', blurb: 'Dodge the toy train and the spinning top.' },
+  { id: 'garage', name: 'Grease Lightning', place: 'The garage at night', cup: 'wild', color: '#ff9a3c', blurb: 'Oil slicks, rolling paint cans and a big ramp jump.' },
 ] as const satisfies readonly TrackMeta[];
 
 export type TrackId = (typeof TRACKS)[number]['id'];

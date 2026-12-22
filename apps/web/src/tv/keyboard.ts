@@ -19,7 +19,7 @@ export const SCHEMES: Scheme[] = [
   { left: ['ArrowLeft'], right: ['ArrowRight'], gas: ['ArrowUp'], brake: ['ArrowDown'], drift: ['ShiftRight', 'Period'], item: ['Enter', 'Slash'] },
 ];
 
-export const SCHEME_HELP = ['W A S D to drive · Space to drift · E for items', 'Arrows to drive · Right Shift to drift · Enter for items'];
+export const SCHEME_HELP = ['W A S D to drive, Space to drift, E for items', 'Arrows to drive, right Shift to drift, Enter for items'];
 
 export class KeyboardPads {
   private down = new Set<string>();
@@ -29,7 +29,9 @@ export class KeyboardPads {
   private onDown = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
-    if (this.players.length && SCHEMES.some((s) => Object.values(s).some((keys: string[]) => keys.includes(e.code)))) e.preventDefault();
+    // Space and Enter are driving keys too: on a button of a menu they press it. (The corner buttons stay up in a race.)
+    const menu = t?.closest?.('button, a') && !t.closest('.tv__corner');
+    if (!menu && this.players.length && SCHEMES.some((s) => Object.values(s).some((keys: string[]) => keys.includes(e.code)))) e.preventDefault();
     if (!this.down.has(e.code)) this.pressed.add(e.code);
     this.down.add(e.code);
   };

@@ -1,48 +1,38 @@
 /*
- * RaceOff design system.
+ * RaceOff design system: "race day print" (docs/ART_BIBLE.md, Interface).
  *
- * Identity: a toy box on race day. Deep night-navy backdrops, bright plastic
- * colours (race red, sunshine yellow, sky blue, mint), checkered-flag
- * accents and chunky controls with a hard bottom edge, like moulded toys.
+ * The interface is what the toys printed for race day: programmes, tickets, number boards, painted signs. Paper
+ * cards with an ink edge, flat colours, one accent to a card and one tomato button to a screen. No glass, no
+ * gradients, no glow.
  */
 
 :root {
-  --ink-950: #0b0e26;
-  --ink-900: #14183a;
-  --ink-800: #1c2150;
-  --ink-700: #262c66;
-  --ink-600: #343b80;
-  --ink-500: #4a52a3;
-  --line: rgb(255 255 255 / 0.1);
-  --line-strong: rgb(255 255 255 / 0.22);
+  --ink: #231f2b;
+  /* On the player colours, where plain ink falls just short of 4.5:1 (4.4 on tomato). */
+  --ink-deep: #17131d;
+  --paper: #fff5e1;
+  --paper-2: #f3e4c4;
+  --tomato: #f2452d;
+  --mustard: #ffc02e;
+  --lagoon: #12a5a0;
+  --sky: #5bb8f0;
+  --leaf: #58b84a;
+  --plum: #7a3e8e;
 
-  --race: #ff4d2e;
-  --race-deep: #c9321a;
-  --sun: #ffc93c;
-  --sun-deep: #d99a0a;
-  --sky: #3d9bff;
-  --sky-deep: #1f6fd1;
-  --mint: #3ddc84;
-  --mint-deep: #22a85d;
-  --pink: #ff5fa2;
-  --grape: #9b6bff;
-
-  --text: #f7f5ff;
-  --text-dim: #bcb8e0;
-  --text-faint: #8a86b8;
+  --text: var(--ink);
+  --text-dim: #5d5466;
+  --rule: rgb(35 31 43 / 0.16);
 
   --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
   --font-body: 'Figtree Variable', 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  --radius-s: 10px;
-  --radius: 16px;
-  --radius-l: 24px;
-  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --radius-s: 8px;
+  --radius: 10px;
+  --edge-w: 3px;
+  --edge-line: var(--edge-w) solid var(--ink);
+  /* The card's own printed shadow: flat, like a second sheet under it. */
+  --shadow: 5px 5px 0 rgb(35 31 43 / 0.24);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --shadow: 0 18px 50px -18px rgb(0 0 0 / 0.75);
-  --glass: rgb(20 24 58 / 0.82);
-  --glass-strong: rgb(14 17 44 / 0.92);
-  --checker: repeating-conic-gradient(#fff 0 25%, #1b1740 0 50%) 0 0 / 14px 14px;
 }
 
 *,
@@ -51,6 +41,9 @@
   box-sizing: border-box;
 }
 
+html {
+  background: var(--paper-2);
+}
 html,
 body,
 #root {
@@ -59,12 +52,6 @@ body,
 }
 
 body {
-  background:
-    radial-gradient(1200px 600px at 80% -10%, rgb(61 155 255 / 0.18), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgb(255 77 46 / 0.16), transparent 60%),
-    var(--ink-900);
-  /* The glows are one viewport tall: repeating them left a seam down long pages (records, settings). */
-  background-repeat: no-repeat;
   color: var(--text);
   font-family: var(--font-body);
   font-size: 16px;
@@ -72,6 +59,10 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+}
+::selection {
+  background: var(--mustard);
+  color: var(--ink);
 }
 
 button,
@@ -85,220 +76,246 @@ button {
   touch-action: manipulation;
 }
 
+/* Ink between two mustard rings: it shows on paper, on tomato and over any picture. */
+:focus-visible {
+  outline: 0.17em solid var(--ink);
+  outline-offset: 0.17em;
+  box-shadow: 0 0 0 0.5em var(--mustard) !important;
+}
+
+/* Their large type would make a ring that covers the words around them. */
+input:focus-visible {
+  outline-width: 3px;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 8px var(--mustard) !important;
+}
+
 a {
-  color: var(--sun);
+  color: inherit;
+  font-weight: 700;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 0.1em;
 }
 
 .title {
   font-family: var(--font-display);
   font-weight: 800;
-  font-stretch: 112%;
   letter-spacing: -0.01em;
   margin: 0;
   line-height: 1;
 }
 
-.eyebrow {
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+.dim {
   color: var(--text-dim);
 }
 
-.dim {
-  color: var(--text-faint);
+.notice {
+  margin: 0;
+  background: var(--mustard);
+  border: var(--edge-line);
+  padding: 0.6em 0.9em;
+  border-radius: var(--radius-s);
+  font-weight: 600;
 }
 
-.notice {
-  background: rgb(255 77 46 / 0.16);
-  border: 1px solid rgb(255 77 46 / 0.5);
-  padding: 10px 14px;
-  border-radius: var(--radius-s);
+/* A paper card: the one surface everything outside the race sits on. */
+.card,
+.home-card,
+.set-card,
+.sheet__card,
+.modal__card,
+.lobby__join,
+.lobby__sheet,
+.poster,
+.results__card {
+  background: var(--paper);
+  color: var(--text);
+  border: var(--edge-line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 
 /* ---------------------------------------------------------------- buttons */
 
+/* Stamped: a flat plate standing on its own ink edge, which it is pushed down onto. */
 .btn {
-  --b: var(--ink-600);
-  --b-deep: var(--ink-700);
-  --b-text: var(--text);
+  --b: var(--paper);
+  --b-text: var(--ink);
+  --drop: 0.22em;
   appearance: none;
-  border: 0;
-  border-radius: 14px;
+  min-height: 48px;
+  border: var(--edge-line);
+  border-radius: var(--radius);
   background: var(--b);
   color: var(--b-text);
   font-family: var(--font-display);
   font-weight: 800;
-  font-stretch: 105%;
-  font-size: 1.05rem;
-  padding: 12px 22px 13px;
-  box-shadow: 0 5px 0 var(--b-deep), 0 10px 20px -8px rgb(0 0 0 / 0.6);
-  transform: translateY(0);
-  transition: transform 80ms, box-shadow 80ms, filter 120ms, opacity 120ms;
+  font-size: 1.1rem;
+  line-height: 1.15;
+  padding: 0.5em 1.1em;
+  box-shadow: 0 var(--drop) 0 var(--ink);
+  transition: transform 80ms, box-shadow 80ms;
   cursor: pointer;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 0.45em;
   user-select: none;
   white-space: nowrap;
 }
 .btn:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: color-mix(in srgb, var(--b) 88%, var(--ink));
 }
 .btn:active:not(:disabled) {
-  transform: translateY(4px);
-  box-shadow: 0 1px 0 var(--b-deep), 0 4px 10px -6px rgb(0 0 0 / 0.6);
+  transform: translateY(var(--drop));
+  box-shadow: 0 0 0 var(--ink) !important;
 }
 .btn:disabled {
-  opacity: 0.4;
+  background: var(--paper-2);
+  color: var(--text-dim);
+  border-style: dashed;
+  box-shadow: none;
   cursor: not-allowed;
 }
+/* The one thing to do on this screen. White on tomato is 3.7:1, so its text is never small. */
 .btn--go {
-  --b: var(--race);
-  --b-deep: var(--race-deep);
+  --b: var(--tomato);
+  --b-text: #fff;
+  font-size: 1.25rem;
 }
-.btn--host {
-  --b: var(--sky);
-  --b-deep: var(--sky-deep);
+.btn--go:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--b) 90%, var(--ink));
 }
 .btn--ready {
-  --b: var(--mint);
-  --b-deep: var(--mint-deep);
-  --b-text: #0d2a19;
+  --b: var(--leaf);
 }
 .btn--danger {
-  --b: #e5383b;
-  --b-deep: #a4161a;
-}
-.btn--ghost {
-  --b: rgb(255 255 255 / 0.08);
-  --b-deep: rgb(0 0 0 / 0.35);
-  box-shadow: inset 0 0 0 2px var(--line-strong), 0 4px 0 var(--b-deep);
+  --b: var(--ink);
+  --b-text: var(--paper);
 }
 .btn--big {
-  font-size: 1.3rem;
-  padding: 16px 30px 17px;
-  border-radius: 18px;
+  font-size: 1.4rem;
+  padding: 0.6em 1.3em;
 }
 .btn--wide {
   width: 100%;
 }
 .btn--tiny {
-  font-size: 0.8rem;
-  padding: 6px 10px 7px;
-  border-radius: 9px;
-  box-shadow: 0 3px 0 var(--b-deep);
-}
-
-.pill {
-  appearance: none;
-  border: 0;
-  border-radius: 999px;
-  padding: 7px 14px;
-  background: var(--glass);
-  color: var(--text);
-  font-weight: 700;
-  font-size: 0.9rem;
-  backdrop-filter: blur(8px);
-  box-shadow: inset 0 0 0 1px var(--line);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.pill--icon {
-  padding: 8px;
-  display: grid;
-  place-items: center;
-}
-.pill .icon {
-  width: 1.25em;
-  height: 1.25em;
-}
-.pill--warn {
-  background: rgb(255 77 46 / 0.85);
-}
-.pill--sound {
-  background: var(--sun);
-  color: #2a1c00;
-  animation: nudge 1.6s ease-in-out infinite;
+  font-size: 1rem;
+  padding: 0.3em 0.75em;
 }
 
 .icon-btn {
   appearance: none;
-  border: 0;
-  background: rgb(255 255 255 / 0.1);
-  border-radius: 12px;
-  width: 42px;
-  height: 42px;
+  border: var(--edge-line);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: var(--radius);
+  width: 48px;
+  height: 48px;
+  padding: 0;
   font-size: 1.15rem;
   cursor: pointer;
   display: grid;
   place-items: center;
+  flex: none;
+}
+.icon-btn:active {
+  background: var(--mustard);
+}
+
+/* A player's number: their colour, always with the number on it. */
+.tag {
+  display: inline-block;
+  flex: none;
+  background: var(--pc);
+  color: var(--ink-deep);
+  font-family: var(--font-display);
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.2;
+  padding: 0.02em 0.4em;
+  border: 0.12em solid var(--ink);
+  border-radius: 0.28em;
 }
 
 /* ---------------------------------------------------------------- controls */
 
 .seg {
   display: inline-flex;
-  background: rgb(0 0 0 / 0.3);
-  border-radius: 12px;
-  padding: 4px;
-  gap: 4px;
-  flex-wrap: wrap;
+  border: var(--edge-line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+/* Inside the strip the ring would be cut off by its rounded edge. */
+.seg:has(:focus-visible) {
+  overflow: visible;
 }
 .seg button {
   appearance: none;
   border: 0;
-  background: transparent;
-  border-radius: 9px;
-  padding: 7px 13px;
+  background: var(--paper);
+  padding: 0.35em 0.75em;
+  min-height: 42px;
   font-weight: 700;
-  color: var(--text-dim);
+  color: var(--text);
   cursor: pointer;
-  transition: background 120ms, color 120ms;
+  white-space: nowrap;
+}
+.seg button + button {
+  border-left: var(--edge-line);
+}
+.seg button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+.seg button:hover {
+  background: var(--paper-2);
 }
 .seg button.is-on {
-  background: var(--sun);
-  color: #2a1c00;
-  box-shadow: 0 3px 0 var(--sun-deep);
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .stepper {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: rgb(0 0 0 / 0.3);
-  border-radius: 12px;
-  padding: 4px;
+  border: var(--edge-line);
+  border-radius: var(--radius);
 }
 .stepper button {
   appearance: none;
   border: 0;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--ink-600);
-  font-weight: 900;
-  font-size: 1.2rem;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: calc(var(--radius) - 4px);
+  background: transparent;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.3em;
+  line-height: 1;
   cursor: pointer;
 }
+.stepper button:hover:not(:disabled) {
+  background: var(--mustard);
+}
 .stepper button:disabled {
-  opacity: 0.35;
+  color: var(--rule);
+  cursor: default;
 }
 .stepper b {
-  min-width: 2ch;
+  min-width: 2.2ch;
   text-align: center;
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-weight: 800;
+  font-size: 1.15em;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .stepper small {
-  font-weight: 600;
-  color: var(--text-dim);
-  font-size: 0.8rem;
+  font: 600 1rem var(--font-body);
 }
 
 .field {
@@ -306,60 +323,56 @@ a {
   gap: 6px;
 }
 .field > span {
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-dim);
+  font-weight: 700;
 }
 .field select {
-  background: var(--ink-700);
-  border: 0;
-  border-radius: 10px;
+  background: var(--paper);
+  border: var(--edge-line);
+  border-radius: var(--radius);
   padding: 10px 12px;
+  min-height: 48px;
 }
 input[type='range'] {
-  accent-color: var(--sun);
+  accent-color: var(--ink);
   width: 100%;
+  min-height: 28px;
 }
 .toggle {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  min-height: 48px;
   font-weight: 700;
 }
 .toggle input {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   flex: none;
-  accent-color: var(--mint);
+  accent-color: var(--ink);
 }
 /* A line of explanation under a toggle's name. */
 .toggle small {
   display: block;
   margin-top: 2px;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   font-weight: 500;
-  color: var(--text-faint);
+  color: var(--text-dim);
 }
 
 .stats {
   display: grid;
-  gap: 4px;
+  gap: 5px;
   margin: 0;
 }
 .stats div {
   display: grid;
-  grid-template-columns: 4.8em 1fr;
+  grid-template-columns: 5em 1fr;
   align-items: center;
   gap: 8px;
 }
 .stats dt {
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-dim);
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 .stats dd {
   margin: 0;
@@ -367,13 +380,13 @@ input[type='range'] {
   gap: 3px;
 }
 .stats i {
-  height: 7px;
+  height: 10px;
   flex: 1;
-  border-radius: 4px;
-  background: rgb(255 255 255 / 0.12);
+  border: 2px solid var(--ink);
+  border-radius: 3px;
 }
 .stats i.on {
-  background: var(--sun);
+  background: var(--ink);
 }
 
 /* ---------------------------------------------------------------- shared bits */
@@ -383,254 +396,262 @@ input[type='range'] {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 18px;
+  gap: 1.1em;
   padding: 24px;
   text-align: center;
+  font-size: clamp(18px, min(1.354vw, 2.407vh), 80px);
+  background: var(--mustard);
+}
+.screen-center p {
+  margin: 0;
+  font-weight: 600;
+}
+.screen-center .btn {
+  font-size: max(20px, 1.2em);
 }
 
+/* A tyre with one painted mark, so the turning shows. */
 .spinner {
-  width: 46px;
-  height: 46px;
+  width: 3em;
+  height: 3em;
   border-radius: 50%;
-  background: var(--checker);
+  border: 0.55em solid var(--ink);
+  border-top-color: var(--paper);
   animation: spin 1s linear infinite;
-  mask: radial-gradient(circle, transparent 42%, #000 44%);
 }
 
 .logo {
   display: inline-flex;
   align-items: center;
-  gap: 0.25em;
+  gap: 0.22em;
   font-family: var(--font-display);
-  font-weight: 900;
-  font-stretch: 125%;
+  font-weight: 800;
+  font-stretch: 100%;
   font-style: italic;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   line-height: 1;
+  color: var(--ink);
 }
 .logo__flag {
-  width: 1.1em;
-  height: 1.1em;
+  width: 1.05em;
+  height: 1.05em;
   transform: rotate(-8deg);
-  filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.35));
-}
-.logo__word {
-  color: #fff;
-  text-shadow: 0 0.06em 0 var(--race-deep), 0 0.12em 0 rgb(0 0 0 / 0.35);
-}
-.logo__word b {
-  color: var(--sun);
-  font-weight: inherit;
-  text-shadow: 0 0.06em 0 var(--sun-deep), 0 0.12em 0 rgb(0 0 0 / 0.35);
 }
 .logo--s {
-  font-size: 1.6rem;
+  font-size: 1.8em;
 }
 .logo--m {
-  font-size: 2.6rem;
+  font-size: 2.6em;
 }
 .logo--l {
-  font-size: clamp(3rem, 9vw, 6rem);
+  font-size: clamp(3.4em, 12vw, 6em);
 }
 
 /* ---------------------------------------------------------------- home */
 
+/* Home and the Hall of Fame are opened on the TV as well as on phones: their text follows a big screen up. */
+.home,
+.records-page {
+  font-size: clamp(16px, min(1.354vw, 2.407vh), 80px);
+}
+.home .btn,
+.records-page .btn {
+  font-size: max(20px, 1.25em);
+}
 .home {
   min-height: 100%;
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 32px;
+  gap: 1.6em;
   padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  background: var(--mustard);
 }
 .home__hero {
   text-align: center;
   display: grid;
   justify-items: center;
-  gap: 10px;
+  gap: 0.6em;
 }
 .home__tag {
   margin: 0;
-  color: var(--text-dim);
-  font-size: 1.15rem;
+  font-weight: 600;
+  font-size: 1.15em;
 }
 .home__faces {
   display: flex;
-  gap: 6px;
-  margin-top: 8px;
+  gap: 0.4em;
+  margin-top: 0.3em;
 }
 /* Eight faces must fit a 320px phone without a sideways scroll. */
 .home__faces i {
-  width: min(44px, calc((100vw - 32px - 42px) / 8));
-  height: auto;
+  width: min(2.9em, calc((100vw - 32px - 46px) / 8));
   aspect-ratio: 1;
-  display: block;
-  animation: bob 2.4s ease-in-out infinite;
 }
 .home__cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 340px));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17em), 21em));
+  gap: 1.2em;
   justify-content: center;
   width: 100%;
 }
 .home-card {
-  background: var(--glass);
-  border-radius: var(--radius-l);
-  padding: 24px;
+  padding: 1.3em;
   display: grid;
-  gap: 12px;
+  gap: 0.7em;
   align-content: start;
-  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
 }
 .home-card h2 {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 1.5rem;
+  font-size: 1.6em;
+  line-height: 1.1;
 }
 .home-card p {
   margin: 0;
-  color: var(--text-dim);
+}
+.home-card .btn {
+  margin-top: auto;
 }
 .code-input,
 .name-input {
   width: 100%;
-  border: 0;
-  border-radius: 14px;
+  border: var(--edge-line);
+  border-radius: var(--radius);
   background: #fff;
-  color: var(--ink-900);
+  color: var(--ink);
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 2rem;
+  font-size: 2.2em;
+  line-height: 1.1;
   text-align: center;
-  padding: 10px;
-  outline: none;
-  box-shadow: inset 0 -4px 0 rgb(0 0 0 / 0.12);
+  padding: 0.3em;
+}
+.code-input::placeholder,
+.name-input::placeholder {
+  color: #756c7c;
+  opacity: 1;
 }
 .code-input {
-  letter-spacing: 0.35em;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
   text-transform: uppercase;
 }
 .name-input {
-  font-size: 1.5rem;
+  font-size: 1.6em;
 }
 .home__links {
   display: flex;
-  gap: 22px;
+  gap: 1.6em;
   align-items: center;
 }
 .home__link {
-  font-weight: 700;
-}
-.home__link--quiet {
-  color: var(--text-faint);
+  padding: 0.6em 0.3em;
 }
 
 /* ---------------------------------------------------------------- records */
 
 .records-page {
-  max-width: 1100px;
+  max-width: 68em;
   margin: 0 auto;
-  padding: 24px 16px 48px;
+  padding: 1.5em 16px 3em;
   display: grid;
-  gap: 20px;
+  gap: 1.3em;
 }
 .records-page header {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 1em;
   flex-wrap: wrap;
 }
 .records-page header a {
   text-decoration: none;
 }
 .records-page .title {
-  font-style: italic;
-  font-weight: 900;
-  font-size: 2.2rem;
+  font-size: 2.2em;
 }
 .records {
   display: grid;
-  gap: 18px;
+  gap: 1.2em;
 }
 .records__tracks {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr));
+  gap: 1em;
 }
-.rec-track {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 22%, transparent), transparent 70px), var(--glass);
+.rec-track,
+.records__players {
+  background: var(--paper);
+  border: var(--edge-line);
   border-radius: var(--radius);
-  padding: 14px 16px;
-  box-shadow: inset 0 4px 0 var(--tc), inset 0 0 0 1px var(--line);
+  overflow: hidden;
 }
+/* The track's colour as a printed band under its name, not behind it: some of them are too light or dark for type. */
 .rec-track h3 {
-  margin: 0 0 8px;
+  margin: 0;
+  padding: 0.4em 0.7em 0.3em;
   font-family: var(--font-display);
-  font-size: 1.1rem;
+  font-weight: 800;
+  font-size: 1.2em;
+  line-height: 1.1;
+  border-bottom: 0.4em solid var(--tc);
 }
 .rec-track dl {
   margin: 0;
+  padding: 0.5em 0.8em;
   display: grid;
-  gap: 6px;
+  gap: 0.35em;
+}
+.rec-track dl > div {
+  display: grid;
 }
 .rec-track dt {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--text-faint);
-  font-weight: 800;
+  color: var(--text-dim);
 }
 .rec-track dd {
-  margin: 2px 0 0;
+  margin: 0;
 }
 .holder {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5em;
 }
 .holder .face {
-  width: 28px;
-  height: 28px;
+  width: 1.7em;
+  height: 1.7em;
 }
 .holder b {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  color: var(--sun);
 }
 .rec-list {
-  margin: 8px 0 0;
-  padding-left: 1.6em;
-  color: var(--text-dim);
-  font-size: 0.9rem;
-}
-.rec-list li {
-  display: list-item;
+  margin: 0;
+  padding: 0 0.8em 0.6em 2.4em;
 }
 .rec-list li span {
-  margin-right: 8px;
+  margin-right: 0.5em;
+}
+.rec-list b {
+  float: right;
+  font-variant-numeric: tabular-nums;
 }
 .records__players {
-  background: var(--glass);
-  border-radius: var(--radius);
-  padding: 14px 16px;
-  box-shadow: inset 0 0 0 1px var(--line);
+  padding: 0.7em 0.9em;
 }
 .records__players h3 {
-  margin: 0 0 8px;
+  margin: 0 0 0.3em;
   font-family: var(--font-display);
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  font-weight: 800;
+  font-size: 1.2em;
+}
+.records__players p {
+  margin: 0;
 }
 .champ {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-.champ .medal {
-  font-size: 0.85rem;
+  gap: 0.5em;
 }
 .records__players table {
   width: 100%;
@@ -639,14 +660,12 @@ input[type='range'] {
 }
 .records__players th {
   text-align: right;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--text-faint);
+  font-weight: 600;
+  color: var(--text-dim);
 }
 .records__players td {
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
+  padding: 0.25em 0;
+  border-top: 2px solid var(--rule);
   text-align: right;
 }
 .records__players td:first-child {
@@ -655,6 +674,7 @@ input[type='range'] {
 }
 .records--compact .records__tracks {
   grid-template-columns: repeat(3, 1fr);
+  gap: 0.6em;
 }
 
 /* ---------------------------------------------------------------- motion */
@@ -664,53 +684,38 @@ input[type='range'] {
     transform: rotate(360deg);
   }
 }
-@keyframes bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-@keyframes nudge {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.06);
-  }
-}
-@keyframes pop-in {
+/* Put down like a card, or stamped: 120 to 220 ms, no bounce. */
+@keyframes stamp {
   from {
     opacity: 0;
-    transform: scale(0.6);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
+    transform: scale(1.25);
   }
 }
-@keyframes slide-up {
+@keyframes deal {
   from {
     opacity: 0;
-    transform: translateY(24px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0.9em);
   }
 }
 
+/* The TV goes by its own choice (the pause menu's Motion, or else what the device asks for): `.is-calm`. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :not(.tv, .tv *),
+  :not(.tv, .tv *)::before,
+  :not(.tv, .tv *)::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+.tv.is-calm *,
+.tv.is-calm *::before,
+.tv.is-calm *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }
 
 /* ---------------------------------------------------------------- icons */
@@ -754,104 +759,71 @@ input[type='range'] {
 
 /* ---------------------------------------------------------------- racers (ui/Racer.tsx) */
 
-/* A finishing place: gold, silver and bronze discs, then a plain italic number. */
+/* A finishing place: a gold, silver or bronze sticker for the podium, then a plain number. */
 .medal {
   display: grid;
   place-items: center;
-  width: 1.9em;
-  height: 1.9em;
+  width: 1.75em;
+  height: 1.75em;
+  flex: none;
   border-radius: 50%;
   font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 900;
-  font-size: 1.05em;
+  font-weight: 800;
+  font-size: 1.15em;
   line-height: 1;
-  color: var(--text-dim);
 }
 .medal--1,
 .medal--2,
 .medal--3 {
-  color: #2a1c00;
-  box-shadow: inset 0 -0.16em 0 rgb(0 0 0 / 0.25), inset 0 0 0 0.12em rgb(255 255 255 / 0.45), 0 0.12em 0 rgb(0 0 0 / 0.35);
+  border: 0.12em solid var(--ink);
 }
 .medal--1 {
-  background: radial-gradient(circle at 35% 30%, #fff3b0, #ffd23f 45%, #e0a40c);
+  background: var(--mustard);
 }
 .medal--2 {
-  background: radial-gradient(circle at 35% 30%, #ffffff, #d8dfec 45%, #a5afc4);
+  background: #cfd5dd;
 }
 .medal--3 {
-  background: radial-gradient(circle at 35% 30%, #ffd9b8, #f0a462 45%, #c06f2c);
+  background: #e39a5b;
 }
 
-/* A portrait on a tile in the character's colour. */
+/* A portrait in a printed frame, on the character's colour let down with paper. */
 .face {
   display: grid;
   place-items: center;
   flex: none;
-  border-radius: 30%;
-  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--cc) 30%, #fff), color-mix(in srgb, var(--cc) 55%, #1c2150));
-  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.25);
+  overflow: hidden;
+  border-radius: 18%;
+  border: 0.12em solid var(--ink);
+  background: color-mix(in srgb, var(--cc) 35%, var(--paper));
 }
-.face svg {
-  width: 86%;
-  height: 86%;
+.face > * {
+  width: 88%;
+  height: 88%;
   display: block;
 }
 
-.chip {
-  display: inline-block;
-  font-weight: 900;
-  font-size: 0.85em;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 0.3em 0.85em;
-  border-radius: 999px;
-  background: var(--glass-strong);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+/* Stopped, the reel shows the box it came in: its first item would look like the prize. */
+.reel b {
+  display: none;
 }
-.chip--track {
-  background: var(--tc, var(--race));
-  box-shadow: 0 0.15em 0 rgb(0 0 0 / 0.35);
-  text-shadow: 0 1px 0 rgb(0 0 0 / 0.35);
+.tv.is-calm .reel {
+  animation: none !important;
 }
-
-@keyframes slam-in {
-  from {
-    opacity: 0;
-    transform: scale(1.6);
-  }
-  60% {
-    opacity: 1;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+.tv.is-calm .reel > i {
+  display: none;
 }
-
-/* After the reel's own rules, so these win. */
+.tv.is-calm .reel > b {
+  display: block;
+}
 @media (prefers-reduced-motion: reduce) {
-  /* A stopped reel would show its first item (the ball) as if it were the prize: show a plain "?" instead. */
-  .reel {
+  .reel:not(.tv *) {
     animation: none !important;
-    display: grid;
-    place-items: center;
-    aspect-ratio: 1;
   }
-  .reel > i {
+  .reel:not(.tv *) > i {
     display: none;
   }
-  .reel::before {
-    content: '?';
-    font-family: var(--font-display);
-    font-weight: 900;
-    font-style: italic;
-    font-size: 2.6em;
-    line-height: 1;
-    color: var(--sun);
-    -webkit-text-stroke: 0.1em #1b1740;
-    paint-order: stroke fill;
+  .reel:not(.tv *) > b {
+    display: block;
   }
 }

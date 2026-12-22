@@ -48,7 +48,7 @@ export function DrivingHelp() {
             <button className="btn btn--ready" onClick={() => (help(true), setOpen(true))}>
               Yes, help me
             </button>
-            <button className="btn btn--ghost" onClick={() => help(false)}>
+            <button className="btn" onClick={() => help(false)}>
               I've played
             </button>
           </div>

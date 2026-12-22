@@ -28,3 +28,13 @@ export function overWalls(near: readonly Collider[], x0: number, z0: number, x1:
   }
   return need;
 }
+
+/** Whether a thing `r` round at (x, z) hides the kart at (x0, z0) from the lens at (x1, z1), or is right on top of the kart: not while it is still ahead. */
+export function stoodInFront(x0: number, z0: number, x1: number, z1: number, x: number, z: number, r: number) {
+  const dx = x0 - x1;
+  const dz = z0 - z1;
+  const len = Math.hypot(dx, dz) || 1;
+  const along = ((x - x1) * dx + (z - z1) * dz) / len;
+  const across = Math.abs((x - x1) * dz - (z - z1) * dx) / len;
+  return along > -r && along < len + r * 0.4 && across < r;
+}

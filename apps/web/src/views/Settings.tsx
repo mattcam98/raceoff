@@ -42,7 +42,7 @@ export function Settings() {
         <h1 className="title">Settings</h1>
         <span className="set-head__spacer" />
         {stage.kind === 'ready' && (
-          <button className="btn btn--ghost btn--tiny" onClick={() => void adminApi.logout().finally(() => setStage({ kind: 'signin' }))}>
+          <button className="btn btn--tiny" onClick={() => void adminApi.logout().finally(() => setStage({ kind: 'signin' }))}>
             Sign out
           </button>
         )}
@@ -51,7 +51,7 @@ export function Settings() {
       {stage.kind === 'error' && (
         <div className="set-card set-card--narrow">
           <p className="notice">{stage.message}</p>
-          <button className="btn btn--host" onClick={() => void load()}>
+          <button className="btn btn--go" onClick={() => void load()}>
             Try again
           </button>
         </div>
@@ -80,7 +80,7 @@ function Setup({ onDone }: { onDone: () => void }) {
         void run(() => adminApi.setup(code, password).then(onDone));
       }}
     >
-      <p className="eyebrow">First time here</p>
+      <p>First time here</p>
       <h2>Set up this server</h2>
       <p>
         Choose the password that protects these settings. To prove the server is yours, enter the setup code it printed in
@@ -218,7 +218,7 @@ function Panel({ view, onView, onSignedOut }: { view: AdminView; onView: (v: Adm
       <Section title="New rooms start with" lead="What the lobby is set to when a room is made. Players can still change it." wide>
         <div className="set-race">
           <Row label="Mode">
-            <Seg value={draft.roomDefaults.mode} options={[['gp', 'Grand Prix'], ['race', 'Single race']]} onChange={(mode) => patchRoom({ mode })} />
+            <Seg value={draft.roomDefaults.mode} options={[['gp', 'Grand Prix'], ['race', 'One race']]} onChange={(mode) => patchRoom({ mode })} />
           </Row>
           {draft.roomDefaults.mode === 'gp' ? (
             <Row label="Cup">
@@ -290,7 +290,7 @@ function Panel({ view, onView, onSignedOut }: { view: AdminView; onView: (v: Adm
           {error ? <span className="set-save__msg set-save__msg--bad">{error}</span> : <span className="set-save__msg">{dirty ? 'Unsaved changes' : 'Saved. Changes apply right away.'}</span>}
           {dirty && (
             <>
-              <button className="btn btn--ghost btn--tiny" onClick={discard} disabled={busy}>
+              <button className="btn btn--tiny" onClick={discard} disabled={busy}>
                 Discard
               </button>
               <button className="btn btn--ready" onClick={() => void save()} disabled={busy || !urlValid}>
@@ -420,7 +420,7 @@ function Security({ view, draft, patch, onView, onSignedOut }: {
           <span>New password</span>
           <input className="set-input" type="password" value={next} onChange={(e) => (setDone(false), setNext(e.target.value))} autoComplete="new-password" />
         </label>
-        <button className="btn btn--host" disabled={busy || !current || next.length < PASSWORD_MIN_LENGTH}>
+        <button className="btn btn--go" disabled={busy || !current || next.length < PASSWORD_MIN_LENGTH}>
           Change password
         </button>
         {error && <p className="notice">{error}</p>}
@@ -475,7 +475,7 @@ function Activity({ entries }: { entries: AuditEntry[] }) {
         </table>
       </div>
       {entries.length > shown.length && (
-        <button className="btn btn--ghost btn--tiny" onClick={() => setAll(true)}>
+        <button className="btn btn--tiny" onClick={() => setAll(true)}>
           Show all {entries.length}
         </button>
       )}
@@ -564,7 +564,7 @@ function ConfirmButton({ label, confirm, onConfirm, disabled, danger, tiny }: {
   const size = tiny ? ' btn--tiny' : '';
   if (!asking)
     return (
-      <button type="button" className={`btn ${danger ? 'btn--danger' : 'btn--ghost'}${size}`} disabled={disabled} onClick={() => setAsking(true)}>
+      <button type="button" className={`btn${danger ? ' btn--danger' : ''}${size}`} disabled={disabled} onClick={() => setAsking(true)}>
         {label}
       </button>
     );
@@ -574,7 +574,7 @@ function ConfirmButton({ label, confirm, onConfirm, disabled, danger, tiny }: {
       <button type="button" className={`btn btn--danger${size || ' btn--tiny'}`} onClick={() => (setAsking(false), onConfirm())}>
         Yes
       </button>
-      <button type="button" className="btn btn--ghost btn--tiny" onClick={() => setAsking(false)}>
+      <button type="button" className="btn btn--tiny" onClick={() => setAsking(false)}>
         No
       </button>
     </span>
@@ -589,7 +589,7 @@ function Copyable({ text }: { text: string }) {
       {navigator.clipboard && (
         <button
           type="button"
-          className="btn btn--ghost btn--tiny"
+          className="btn btn--tiny"
           onClick={() => void navigator.clipboard.writeText(text).then(() => (setCopied(true), window.setTimeout(() => setCopied(false), 1500)), () => undefined)}
         >
           {copied ? 'Copied' : 'Copy'}

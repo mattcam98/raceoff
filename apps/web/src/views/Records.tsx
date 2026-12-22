@@ -80,7 +80,7 @@ export function RecordsBoard({ data, compact = false }: { data: RecordsView; com
               </tr>
             </thead>
             <tbody>
-              {data.players.slice(0, compact ? 6 : 30).map((p, i) => (
+              {data.players.slice(0, compact ? 4 : 30).map((p, i) => (
                 <tr key={p.name}>
                   <td>
                     <span className="champ">

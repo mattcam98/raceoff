@@ -1,42 +1,77 @@
-/* The TV: a full-screen 3D view with menus and the HUD laid over it, and the lobby. */
+/* The TV: a full-screen 3D view with the race's numbers and the menus laid over it, and the lobby. */
 
 .tv {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: var(--ink-950);
-  font-size: clamp(14px, 1.05vw, 22px);
+  background: var(--paper-2);
+  /*
+   * 1em here is the smallest text on the TV: 26px at 1080p, and the same share of any other screen. Everything on
+   * it is sized in em and nothing sets a font size below 1em (e2e/text.spec.ts measures it).
+   */
+  font-size: max(11px, min(1.3542vw, 2.4075vh));
+  line-height: 1.25;
   user-select: none;
+  --radius: 0.36em;
+  --radius-s: 0.3em;
+  --edge-w: 0.14em;
+  /* Again: the one on :root was worked out there, with its width in pixels. */
+  --edge-line: var(--edge-w) solid var(--ink);
+  --shadow: 0.22em 0.22em 0 rgb(35 31 43 / 0.3);
 }
-/*
- * The shared controls (base.css) are sized in rem for phones. On the TV they follow the screen's own scale
- * instead, so buttons, pills and small labels grow and shrink with everything else.
- */
+/* The shared controls (base.css) are sized in rem and pixels for phones: on the TV they follow the screen. */
 .tv .btn {
   font-size: 1.05em;
+  min-height: 0;
+}
+.tv .btn--go {
+  font-size: 1.25em;
 }
 .tv .btn--big {
-  font-size: 1.3em;
+  font-size: 1.5em;
 }
-.tv .btn--tiny {
-  font-size: 0.8em;
+.tv input:focus-visible {
+  outline-width: 0.17em;
+  outline-offset: 0.17em;
+  box-shadow: 0 0 0 0.5em var(--mustard) !important;
 }
-.tv .pill {
-  font-size: 0.9em;
+.tv .icon-btn {
+  width: 1.8em;
+  height: 1.8em;
+  font-size: 1em;
+}
+.tv .seg button {
+  min-height: 0;
+  padding: 0.28em 0.6em;
+}
+.tv .stepper button {
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: 0.2em;
 }
 .tv .notice {
-  font-size: 0.9em;
+  padding: 0.35em 0.7em;
 }
-.tv .stats dt {
-  font-size: 0.8em;
+.tv .notice--paper {
+  background: var(--paper);
 }
-.tv .rec-track dt,
-.tv .records__players th {
-  font-size: 0.72em;
+
+/*
+ * Words and numbers straight on the picture: flat colour with a thick ink edge, painted under the fill so letters
+ * keep their weight. The edge is in em, so it goes on the element that has the font size.
+ */
+.on-picture,
+.intro__title,
+.intro__facts,
+.res-heading > *,
+.podium__title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: var(--paper);
+  -webkit-text-stroke: 0.2em var(--ink);
+  paint-order: stroke fill;
 }
-.tv .rec-list {
-  font-size: 0.9em;
-}
+
 .tv__canvas {
   position: absolute;
   inset: 0;
@@ -52,43 +87,44 @@
 /* Sound and full screen, on the right edge halfway down: the one spot the race screens keep clear. */
 .tv__corner {
   position: absolute;
-  right: 12px;
+  right: 1em;
   top: 50%;
   transform: translateY(-50%);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 8px;
+  gap: 0.4em;
   z-index: 50;
-  opacity: 0.9;
-  transition: opacity 300ms;
+  transition: opacity 200ms;
 }
-/* In the lobby they sit under the room code instead, clear of the settings. */
+/* In the lobby, in the open part beside the poster. */
 .tv:has(.lobby) .tv__corner {
-  top: auto;
-  right: auto;
-  bottom: 2.4em;
-  left: 2.4em;
+  top: 1.3em;
+  right: 23.2em;
   transform: none;
-  flex-direction: row;
 }
-/* Results and standings fill the right: up in the corner, clear of the table. */
+.tv:has(.lobby__sheet) .tv__corner {
+  display: none;
+}
+/* Results and standings fill the right: at the bottom of the left side, between the winner and the table. */
 .tv:has(.results) .tv__corner {
-  top: 12px;
+  top: 1.3em;
+  right: 37.6em;
   transform: none;
-  flex-direction: row;
 }
-/* Three or four views leave no clear edge (the order is hidden then): under the minimap in the middle. */
-.tv__hud:has(> .hud:not([hidden]) > .hud-tower[data-hidden='1']) ~ .tv__corner {
-  top: calc(50% + 13.5vmin + 10px);
+/* Three or four views leave no clear edge: under the minimap in the middle. */
+.tv__hud:has(> .hud:not([hidden])[data-views='4']) ~ .tv__corner {
+  top: auto;
+  bottom: 3.2em;
   right: 50%;
   transform: translateX(50%);
   flex-direction: row;
 }
-/* Three views: the right edge is where the second player's place number is, so into the spare quarter's corner. */
-.tv__hud:has(> .hud:not([hidden]) > .hud-tower[data-layout='spare']) ~ .tv__corner {
+/* Three views: into the spare quarter's corner. */
+.tv__hud:has(> .hud:not([hidden])[data-views='3']) ~ .tv__corner {
   top: auto;
-  bottom: 12px;
+  bottom: 0.6em;
+  right: 0.6em;
   transform: none;
   flex-direction: row;
 }
@@ -96,12 +132,16 @@
   opacity: 0;
   pointer-events: none;
 }
+/* Reached with the keyboard, they show themselves whatever the clock says. */
+.tv__corner:focus-within {
+  opacity: 1;
+}
 .tv:has(.tv__corner.is-idle) {
   cursor: none;
 }
 .tv__status {
   position: absolute;
-  top: 0.8em;
+  top: 0.6em;
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
@@ -109,74 +149,49 @@
 /* There is no picture behind it, and it covers the pause menu. */
 .tv__restoring {
   z-index: 55;
-  background: #0b0e26;
+  background: var(--mustard) !important;
 }
 .tv__restoring h2,
 .tv__restoring p {
   margin: 0;
   max-width: 24em;
 }
+.tv__restoring h2 {
+  font-size: 1.7em;
+}
 
 /* ---------------------------------------------------------------- lobby */
 
+/*
+ * How to join top left, the people along the bottom, the race as a poster down the right. What is left between
+ * them is the track itself, with the demo race on it.
+ */
 .lobby {
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: minmax(250px, 22%) 1fr;
-  gap: 1.3em;
-  padding: 1.4em;
-  background: linear-gradient(90deg, rgb(11 14 38 / 0.75) 0%, rgb(11 14 38 / 0.45) 45%, rgb(11 14 38 / 0.2) 80%);
+  grid-template-columns: minmax(0, 1fr) 21em;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'join poster' 'notes poster' 'people poster';
+  gap: 1em 1.2em;
+  padding: 1.3em;
 }
 
 /* ---- joining */
 .lobby__join {
-  background: var(--glass-strong);
-  border-radius: var(--radius-l);
-  padding: 1.3em 1.1em;
-  display: flex;
-  flex-direction: column;
+  grid-area: join;
+  justify-self: start;
+  display: grid;
+  grid-template-columns: auto auto;
   align-items: center;
-  gap: 0.6em;
-  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
-  text-align: center;
-  overflow: hidden;
-  min-height: 0;
-}
-.join-title {
-  margin: 0.3em 0 0;
-  font-family: var(--font-display);
-  font-weight: 900;
-  font-style: italic;
-  font-size: 1.55em;
-  color: var(--sun);
-}
-.join-steps {
-  list-style: none;
-  margin: 0.2em 0 0;
-  padding: 0;
-  font-weight: 700;
-  color: var(--text-dim);
-}
-.join-steps span {
-  display: inline-grid;
-  place-items: center;
-  width: 1.6em;
-  height: 1.6em;
-  border-radius: 50%;
-  background: var(--race);
-  color: #fff;
-  margin-right: 0.5em;
-  font-weight: 900;
-  box-shadow: 0 0.12em 0 var(--race-deep);
+  gap: 1.2em;
+  padding: 0.9em 1.4em 0.9em 0.9em;
 }
 .join-qr {
+  width: 15em;
+  height: 15em;
   background: #fff;
-  border-radius: 18px;
-  padding: 0.6em;
-  width: min(100%, 15em);
-  aspect-ratio: 1;
-  box-shadow: 0 0.35em 0 #c9c6e6, 0 0.8em 1.6em -0.4em rgb(0 0 0 / 0.6);
+  border-radius: var(--radius-s);
 }
 .join-qr img {
   width: 100%;
@@ -184,175 +199,151 @@
   display: block;
   image-rendering: pixelated;
 }
-.join-url {
-  margin: 0.2em 0 0;
+.join-how {
+  max-width: 15.5em;
+}
+.join-how h2 {
+  margin: 0.45em 0 0.35em;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 1.25em;
-  word-break: break-all;
-  color: #fff;
+  font-size: 1.6em;
+  line-height: 1.05;
+}
+.join-how p {
+  margin: 0;
+}
+.join-how .join-url {
+  margin: 0.1em 0 0.35em;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.35em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 .join-code {
-  display: flex;
-  gap: 0.25em;
-}
-.join-code b {
+  display: block;
   font-family: var(--font-display);
-  font-weight: 900;
-  font-size: 3.2em;
+  font-weight: 800;
+  font-size: 4.4em;
   line-height: 1;
-  background: #fff;
-  color: var(--ink-900);
-  border-radius: 0.18em;
-  padding: 0.08em 0.16em 0.12em;
-  box-shadow: 0 0.1em 0 var(--race);
-  animation: pop-in 500ms var(--spring) both;
+  letter-spacing: 0.06em;
+  color: var(--tomato);
+  -webkit-text-stroke: 0.09em var(--ink);
+  paint-order: stroke fill;
 }
-/* Text added for the room to read is at least 26px on a 1080p TV: 1.3em there. */
-.join-sleep {
-  margin: 0;
-  font-size: 1.3em;
-  line-height: 1.2;
-  color: var(--text-dim);
+.lobby__notes {
+  grid-area: notes;
+  align-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6em;
+}
+.lobby__notes .notice {
+  max-width: 26em;
 }
 
-/* ---- the four seats */
-.lobby__main {
-  display: flex;
-  flex-direction: column;
-  gap: 1em;
-  min-height: 0;
+/* ---- the four places */
+.lobby__people {
+  grid-area: people;
+  display: grid;
+  gap: 0.6em;
   min-width: 0;
 }
 .seats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.9em;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.7em;
 }
+/* A number board: the player's colour across the top with their number, the rest on paper. */
 .seat {
-  position: relative;
-  overflow: hidden;
-  background: var(--glass-strong);
-  border-radius: var(--radius-l);
-  padding: 2.4em 0.9em 0.9em;
   display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 0.35em;
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--pc) 60%, transparent), var(--shadow);
-  animation: slide-up 450ms var(--ease-out) both;
-  min-height: 12.5em;
+  grid-template-rows: auto 1fr auto;
+  /* A long name is cut short, not the card stretched. */
+  grid-template-columns: minmax(0, 1fr);
+  height: 10.6em;
+  background: var(--paper);
+  border: var(--edge-line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  animation: deal 200ms var(--ease-out);
 }
-/* A glow of the player's colour along the top, like a coloured kart number board. */
-.seat::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 4.5em;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--pc) 45%, transparent), transparent);
-  pointer-events: none;
+.seat p {
+  margin: 0;
 }
-.seat.is-ready {
-  box-shadow: inset 0 0 0 3px var(--mint), 0 0 30px -4px rgb(61 220 132 / 0.5);
-}
-.seat.is-away {
-  opacity: 0.6;
-}
-.seat__label {
-  position: absolute;
-  top: 0.6em;
-  left: 0.7em;
+.seat header {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.2em 0.6em;
   background: var(--pc);
-  color: var(--ink-950);
+  color: var(--ink-deep);
+  border-bottom: var(--edge-line);
+  border-radius: 0.18em 0.18em 0 0;
+}
+.seat header b,
+.seat h3 {
+  margin: 0;
   font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 900;
-  padding: 0.12em 0.7em;
-  border-radius: 999px;
-  box-shadow: 0 3px 0 rgb(0 0 0 / 0.3);
-  white-space: nowrap;
-}
-.seat__label em {
-  font-style: normal;
-  font-size: 0.7em;
-  background: var(--ink-950);
-  color: #fff;
-  border-radius: 999px;
-  padding: 0.1em 0.5em;
-  margin-left: 0.4em;
-  vertical-align: middle;
-}
-.seat__face {
-  position: relative;
-  width: 5em;
-  height: 5em;
-  animation: bob 2.6s ease-in-out infinite;
-  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.25), 0 0.3em 0 rgb(0 0 0 / 0.3);
-}
-.seat__name {
-  margin: 0.2em 0 0;
-  font-family: var(--font-display);
-  font-size: 1.35em;
   font-weight: 800;
-  max-width: 100%;
+  font-size: 1.15em;
+  line-height: 1.2;
+}
+.seat h3 {
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.seat__kart {
-  margin: 0;
-  color: var(--text-dim);
-  font-weight: 700;
+.seat__who {
   display: flex;
   align-items: center;
-  gap: 0.4em;
+  gap: 0.6em;
+  padding: 0 0.6em;
+  line-height: 1.2;
+  min-width: 0;
 }
-.seat__kart button {
-  border: 0;
-  background: var(--ink-600);
-  border-radius: 8px;
-  width: 1.7em;
-  height: 1.7em;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
+.seat__who .face {
+  width: 4.2em;
+  height: 4.2em;
 }
-.seat__kart .icon {
-  width: 0.9em;
-  height: 0.9em;
-}
-.seat .stats {
-  width: 100%;
-  font-size: 0.85em;
+.seat.is-away .seat__who {
+  opacity: 0.45;
 }
 .seat__state {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.3em;
-  margin-top: 0.3em;
-  padding: 0.2em 0.8em;
-  border-radius: 999px;
-  font-weight: 800;
-  color: var(--text-dim);
-  background: rgb(255 255 255 / 0.07);
+  padding: 0.2em 0.4em;
+  border: 0;
+  border-top: var(--edge-line);
+  border-radius: 0 0 0.18em 0.18em;
+  background: var(--paper-2);
+  font-weight: 700;
+  white-space: nowrap;
 }
 .seat.is-ready .seat__state {
-  color: #0d2a19;
-  background: var(--mint);
-  box-shadow: 0 0.15em 0 var(--mint-deep);
+  background: var(--leaf);
+}
+button.seat__state {
+  cursor: pointer;
+}
+button.seat__state:hover {
+  background: var(--mustard);
 }
 .signal {
   display: inline-flex;
   align-items: flex-end;
   gap: 0.14em;
-  height: 1em;
-  margin-left: 0.3em;
+  height: 0.9em;
+  margin-left: 0.4em;
 }
 .signal i {
-  width: 0.24em;
+  width: 0.26em;
   height: 100%;
-  border-radius: 0.1em;
-  background: currentColor;
+  border: 0.06em solid var(--ink);
+  background: var(--ink);
 }
 .signal i:nth-child(1) {
   height: 40%;
@@ -362,407 +353,275 @@
 }
 .signal--1 i:nth-child(n + 2),
 .signal--2 i:nth-child(3) {
-  opacity: 0.25;
+  background: none;
 }
-.signal--1 {
-  color: var(--race);
-}
-.seat__local {
+/* A keyboard player picks here: driver between two arrows, kart under it. */
+.seat__pick {
+  flex: 1;
   display: grid;
-  gap: 0.4em;
-  justify-items: center;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.35em 0;
   text-align: center;
-}
-.seat__local small {
-  color: var(--text-faint);
-  font-size: 0.75em;
-}
-.seat__local div {
-  display: flex;
-  gap: 0.3em;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.seat--empty {
-  background: rgb(11 14 38 / 0.45);
-  box-shadow: none;
-  border: 2px dashed color-mix(in srgb, var(--pc) 55%, transparent);
-  align-content: center;
-}
-.seat--empty::before {
-  opacity: 0.4;
-}
-.seat--empty .seat__label {
-  opacity: 0.7;
-}
-.seat__wait {
-  display: grid;
-  justify-items: center;
-  gap: 0.6em;
-  color: var(--text-faint);
   font-weight: 700;
 }
-.seat__wait i {
-  width: 3em;
-  height: 3em;
-  border-radius: 50%;
-  border: 3px dashed var(--pc);
-  opacity: 0.6;
-  animation: spin 6s linear infinite;
-}
-.seat__wait p {
-  margin: 0;
-}
-/* The TV can remove a phone player: the button shows when the mouse is over their seat. */
-.seat__kick {
-  position: absolute;
-  top: 0.5em;
-  right: 0.5em;
-  width: 1.9em;
-  height: 1.9em;
+.seat__pick button,
+.seat__kick,
+.next-up button {
   border: 0;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: rgb(255 255 255 / 0.12);
-  color: var(--text-dim);
+  border-radius: 0.2em;
+  padding: 0.12em;
+  background: none;
+  font-weight: inherit;
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 150ms;
 }
-.seat__kick .icon {
+.seat__pick button:hover,
+.next-up button:hover {
+  background: var(--mustard);
+}
+.seat__pick button:last-child {
+  grid-column: 1 / -1;
+  border: var(--edge-line);
+}
+.seat__pick .icon {
   width: 0.9em;
   height: 0.9em;
+  vertical-align: -0.08em;
+}
+.seat--empty {
+  background: color-mix(in srgb, var(--paper) 78%, transparent);
+  border-style: dashed;
+  box-shadow: none;
+}
+.seat--empty p {
+  place-self: center;
+  font-weight: 700;
+}
+/* The TV can remove a player: the button shows when the mouse is over their place, or on the way through with Tab. */
+.seat header {
+  position: relative;
+}
+.seat__kick {
+  position: absolute;
+  right: 0.3em;
+  display: grid;
+  background: var(--paper);
+  opacity: 0;
 }
 .seat:hover .seat__kick,
 .seat__kick:focus-visible {
   opacity: 1;
 }
 .seat__kick:hover {
-  background: var(--race);
-  color: #fff;
+  background: var(--mustard);
 }
 
 /* ---- more than four players: who races next, who waits (also on the results screens) */
 .next-up {
-  display: grid;
-  gap: 0.4em;
-  padding: 0.45em 0.8em;
+  justify-self: start;
+  align-self: flex-start;
+  padding: 0.25em 0.7em;
+  border: var(--edge-line);
   border-radius: var(--radius);
-  background: var(--glass-strong);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--paper);
 }
 .next-up p {
   margin: 0;
-  font-size: 1.3em;
-  font-weight: 800;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25em 0.6em;
+  gap: 0 0.9em;
+  font-weight: 600;
 }
 .next-up b {
-  color: var(--text-dim);
+  font-family: var(--font-display);
+  font-weight: 800;
 }
 .next-up span {
   display: inline-flex;
   align-items: center;
-  gap: 0.3em;
-  padding: 0 0.6em;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 2px var(--pc);
+  gap: 0.2em;
 }
 .next-up .is-away {
   opacity: 0.6;
 }
-.next-up button {
-  border: 0;
-  padding: 0;
-  background: none;
+.next-up .icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+
+/* ---- the race, as a poster */
+.poster {
+  grid-area: poster;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  padding: 0.9em;
+  min-height: 0;
+}
+.poster .seg {
+  display: flex;
+}
+.poster .seg button {
+  flex: 1;
+  padding-inline: 0.2em;
+}
+.event {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+}
+.event__art {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  /* A cup's three tracks stand side by side. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border: var(--edge-line);
+  border-radius: var(--radius-s);
+  overflow: hidden;
+}
+.event__art > span {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  background: var(--tc);
+}
+.event__art > span + span {
+  border-left: var(--edge-line);
+}
+.event__any {
+  background: var(--mustard) !important;
+  font: italic 800 8em / 1 var(--font-display);
+}
+.track-map {
+  display: block;
+  height: 100%;
+  max-width: 100%;
+  min-height: 0;
+}
+.track-map__rim,
+.track-map__road {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 9.5;
+  stroke-linejoin: round;
+}
+.track-map__road {
+  stroke: var(--paper);
+  stroke-width: 5;
+}
+.track-map__start {
+  fill: var(--tomato);
+  stroke: var(--ink);
+  stroke-width: 1.8;
+}
+.event__title {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.4em;
+  margin: 0.5em 0 0.2em;
+  min-height: 3.9em;
+}
+.event h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.9em;
+  line-height: 1;
+  text-wrap: balance;
+}
+.event p {
+  margin: 0;
+  min-height: 2.5em;
+  text-wrap: balance;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+}
+.row__label small {
+  display: block;
+  font-size: 1em;
   color: var(--text-dim);
-  font-size: 0.7em;
-  cursor: pointer;
 }
-.results__side .next-up {
-  align-self: flex-start;
+.poster__more {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6em;
+  padding-bottom: 0.2em;
 }
-.podium .next-up {
-  grid-row: 4;
-  margin-bottom: 0.8em;
+.poster__more .btn {
+  padding-inline: 0.4em;
+}
+.poster__more .btn[aria-expanded='true'] {
+  --b: var(--mustard);
+}
+.lobby__hint {
+  margin: 0;
+  min-height: 2.5em;
+  display: grid;
+  align-content: end;
+  text-align: center;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.lobby__start {
+  margin-bottom: 0.22em;
+}
+
+/* ---- the rest of the settings, or the records, over the open part */
+.lobby__sheet {
+  grid-row: 1 / 3;
+  grid-column: 1;
+  z-index: 2;
+  align-self: start;
+  max-height: 100%;
+  overflow: auto;
+  padding: 0.9em 1.2em 1.2em;
+  animation: deal 180ms var(--ease-out);
+}
+.lobby__sheet:focus {
+  outline: none;
+  box-shadow: var(--shadow) !important;
+}
+.lobby__sheet > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.7em;
+}
+.lobby__sheet h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.7em;
+  line-height: 1.1;
+}
+.more .row {
+  padding: 0.55em 0;
+  border-top: 0.08em solid var(--rule);
 }
 
 /* ---- Start pressed before everyone is ready */
 .starting p {
   margin: 0;
-  font-size: 1.4em;
-  font-weight: 700;
+  font-weight: 600;
+  font-size: 1.15em;
 }
 .starting b {
   font-family: var(--font-display);
   font-style: italic;
-  font-weight: 900;
-  font-size: 8em;
+  font-weight: 800;
+  font-size: 7em;
   line-height: 1;
-  color: var(--sun);
-  animation: pop-in 300ms var(--spring);
-}
-
-/* ---- settings */
-.lobby__panel {
-  background: var(--glass-strong);
-  border-radius: var(--radius-l);
-  padding: 0.9em 1.2em 1.1em;
-  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
-  overflow: auto;
-  min-height: 0;
-  flex: 0 1 auto;
-}
-.tabs {
-  display: inline-flex;
-  gap: 0.3em;
-  margin-bottom: 0.8em;
-  padding: 0.25em;
-  border-radius: 14px;
-  background: rgb(0 0 0 / 0.3);
-}
-.tabs button {
-  border: 0;
-  background: transparent;
-  color: var(--text-dim);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 1em;
-  padding: 0.35em 0.9em;
-  border-radius: 10px;
-  cursor: pointer;
-}
-.tabs button.is-on {
-  background: #fff;
-  color: var(--ink-900);
-  box-shadow: 0 3px 0 rgb(0 0 0 / 0.3);
-}
-.settings {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 0.75em 1.6em;
-  align-items: start;
-}
-.settings__pick {
-  display: grid;
-  gap: 0.75em;
-}
-.settings__grid {
-  display: grid;
-  grid-template-columns: repeat(2, auto);
-  gap: 0.7em 1.2em;
-  justify-content: start;
-}
-.settings .seg {
-  flex-wrap: nowrap;
-}
-.settings .seg button {
-  padding: 0.35em 0.65em;
-  font-size: 0.92em;
-}
-.settings .stepper button {
-  width: 1.8em;
-  height: 1.8em;
-}
-.row {
-  display: grid;
-  gap: 0.35em;
-  align-content: start;
-}
-.row > .seg,
-.row > .stepper {
-  justify-self: start;
-}
-.row__label {
-  font-size: 0.78em;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-.cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.6em;
-}
-.cup-card,
-.track-card {
-  border: 0;
-  text-align: left;
-  border-radius: 14px;
-  padding: 0.55em 0.8em;
-  background: rgb(255 255 255 / 0.06);
-  box-shadow: inset 0 0 0 2px transparent, 0 0.2em 0 rgb(0 0 0 / 0.3);
-  cursor: pointer;
-  display: grid;
-  gap: 0.15em;
-  transition: transform 140ms var(--spring), box-shadow 120ms, background 120ms;
-}
-.cup-card:hover,
-.track-card:hover {
-  background: rgb(255 255 255 / 0.1);
-}
-.cup-card b,
-.track-card b {
-  font-family: var(--font-display);
-  font-size: 1.05em;
-  display: flex;
-  align-items: center;
-  gap: 0.35em;
-}
-.cup-card span,
-.track-card span {
-  color: var(--text-dim);
-  font-size: 0.8em;
-}
-.cup-card__maps {
-  display: flex;
-  gap: 0.4em;
-}
-.cup-card__maps .track-map {
-  flex: 1;
-  min-width: 0;
-}
-.cup-card.is-on,
-.track-card.is-on {
-  box-shadow: inset 0 0 0 3px var(--sun), 0 0.2em 0 var(--sun-deep);
-  background: rgb(255 201 60 / 0.14);
-  transform: translateY(-2px);
-}
-.cards--tracks {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.45em;
-}
-.track-card {
-  padding: 0.4em 0.55em 0.5em;
-}
-.track-card b {
-  font-size: 0.9em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-}
-.track-card span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Track outlines (tv/trackArt.ts): a dark rim, the road in the track's colour, a white dot at the start. */
-.track-map {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 100 / 64;
-  border-radius: 8px;
-  background: rgb(0 0 0 / 0.25);
-}
-.track-map__rim {
-  fill: none;
-  stroke: #0b0e26;
-  stroke-width: 9;
-  stroke-linejoin: round;
-}
-.track-map__road {
-  fill: none;
-  stroke: var(--tc);
-  stroke-width: 4.5;
-  stroke-linejoin: round;
-}
-.track-map__start {
-  fill: #fff;
-  stroke: #0b0e26;
-  stroke-width: 2;
-}
-/* A fixed height, not the outline's shape: at full width two rows of cards pushed the panel past the screen. */
-.track-card .track-map {
-  height: 3.6em;
-}
-.track-card__dice {
-  display: grid;
-  place-items: center;
-  height: 1.8em; /* the same 3.6em, in this box's doubled font */
-  border-radius: 8px;
-  font-family: var(--font-display);
-  font-weight: 900;
-  font-style: italic;
-  font-size: 2em !important;
-  color: #fff !important;
-  background: linear-gradient(135deg, var(--race), var(--sun), var(--mint), var(--sky));
-  text-shadow: 0 0.06em 0 rgb(0 0 0 / 0.35);
-}
-
-/* ---- footer */
-.lobby__foot {
-  display: flex;
-  align-items: center;
-  gap: 1em;
-  margin-top: auto;
-}
-/* On glass, not bare: the demo race behind it is often bright. */
-.lobby__hint {
-  margin: 0 0 0 auto;
-  padding: 0.45em 1.1em;
-  border-radius: 999px;
-  background: var(--glass-strong);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--text-dim);
-  font-weight: 700;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lobby__hint b {
-  color: var(--text);
-}
-.lobby__start .icon {
-  width: 1.3em;
-  height: 1.3em;
-}
-
-@media (max-aspect-ratio: 4/3) {
-  .lobby {
-    grid-template-columns: 1fr;
-    overflow: auto;
-  }
-  .seats {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-/*
- * Up to 1080p a keyboard seat (its keys and buttons) is the tallest thing in the row: it drops the stat bars,
- * which the arrows beside its kart name make less needed, so the second row of tracks is not cut off.
- */
-@media (max-height: 1200px) {
-  .seat--local .stats {
-    display: none;
-  }
-}
-
-/* Shorter screens (720p): smaller seats so the settings fit without scrolling. */
-@media (max-height: 800px) {
-  .lobby {
-    padding: 1.1em;
-    gap: 1em;
-  }
-  .seat {
-    min-height: 10em;
-    padding-top: 2.2em;
-  }
-  .seat__face {
-    width: 3.8em;
-    height: 3.8em;
-  }
-  .seat .stats {
-    display: none;
-  }
-  .join-qr {
-    width: min(100%, 12em);
-  }
+  color: var(--tomato);
+  animation: stamp 180ms var(--ease-out);
 }
