@@ -35,6 +35,13 @@ is the way an input really goes: phone, server, TV and back. The phone warns whe
 is slow and reports it with its next ping; `director.network()` gives every phone's
 round trip, input rate and time since its last input as a plain object.
 
+Taps made offline are dropped, except the latest pick, name and ready state. A
+menu command says which phase and race it was tapped in, and the TV ignores one
+from a phase that is over, so a double tap of Next cannot skip the standings.
+
+A start before everyone is ready first counts down five seconds, which the host can
+cancel, and ends early once everybody is ready.
+
 ## Seats and the bench
 
 A room holds eight players; four have a kart. A player's `slot` says which: 0 to

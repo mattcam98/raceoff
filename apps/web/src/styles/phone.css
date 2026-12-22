@@ -51,6 +51,12 @@
 .offline--soft {
   background: var(--ink-600);
 }
+/* Not an outage: leaves the race position and the gear beside it in view. */
+.offline--slow {
+  width: max-content;
+  margin-inline: auto;
+  border-radius: 0 0 12px 12px;
+}
 
 .phone-bar {
   display: flex;
