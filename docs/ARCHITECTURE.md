@@ -185,6 +185,13 @@ without anyone spending long behind a wall.
   note (`audio/sound.ts`) and tune (`audio/music.ts`, nine of them written as
   chord charts and melodies) is generated in code.
 
+**The developer panel** (F5, `tv/dev/`) is fetched the first time it is opened. `tuning.ts` changes each kart's
+`params` and the game's shared tables in place, and puts them back exactly; the director's `dev` object holds the
+clock (speed, single steps) and marks a race as touched, which keeps it out of the records.
+
+**The arena** (`/arena`, `apps/web/src/arena` and `packages/game/src/arena.ts`) is a prototype beside the game, not
+part of it: see `ARENA.md`.
+
 ## The Giant's Hand
 
 Players who are not racing (finished, or joined late) reach into the race from
