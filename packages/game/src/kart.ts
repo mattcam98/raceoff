@@ -54,18 +54,24 @@ export interface KartParams {
 export function kartParams(character: string, body: string, ccScale: number): KartParams {
   const st = combinedStats(character, body);
   return {
-    // Top speed spreads only a little with the stat: at 1.5 a point it was the one stat that counted, the fastest
-    // kart lapping 13% quicker than the nimblest whatever the handling, accel or driving. Now about 4%.
-    maxSpeed: (31 + (st.speed - 3) * 0.6) * ccScale,
-    accel: 0.95 + st.accel * 0.22,
+    // Top speed spreads only a little with the stat: at 1.5 m/s a point it was the one stat that counted. At 0.5
+    // (1.6%) a point of it is worth about as much as one of handling and one of acceleration together.
+    maxSpeed: (31 + (st.speed - 3) * 0.5) * ccScale,
+    accel: 0.71 + st.accel * 0.3,
     turn: 1.75 + st.handling * 0.13,
     grip: 9 + st.handling * 0.9,
     mass: 0.8 + st.weight * 0.22,
-    rough: 0.48 + st.weight * 0.025,
+    rough: 0.435 + st.weight * 0.04,
     // Nimble karts charge their sparks quicker, so handling pays wherever there is a drift to be had.
     charge: 1 + (st.handling - 3) * 0.06,
   };
 }
+
+/**
+ * The engine's pull (m/s per second) with `short` still to go to top speed. The floor used to be 9 for every kart,
+ * and most of a race is spent within it, so acceleration counted for next to nothing. An average kart still gets 9.
+ */
+export const enginePull = (p: KartParams, short: number) => Math.max(short, 5.6) * p.accel;
 
 /** Drift charge needed for each spark colour. */
 export const DRIFT_LEVELS = [0.75, 1.6, 2.7];
@@ -514,8 +520,7 @@ export function stepKart(k: Kart, track: Track, dt: number, ev: StepEvents, auto
     if (gas && !brake) {
       if (vf < top) {
         // Closes on top speed exponentially, with a floor so pulling away is brisk.
-        const rate = k.boost > 0 || k.rocket > 0 ? 4 : p.accel;
-        vf = Math.min(top, vf + Math.max((top - vf) * rate, 9) * dt);
+        vf = Math.min(top, vf + (k.boost > 0 || k.rocket > 0 ? Math.max((top - vf) * 4, 9) : enginePull(p, top - vf)) * dt);
       } else {
         // Going faster than allowed (after a boost, onto grass): bleed it off quickly but not instantly.
         vf = approach(vf, top, dt * (surf === SURF.rough || surf === SURF.sticky ? 55 : 18));

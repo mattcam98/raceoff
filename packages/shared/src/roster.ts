@@ -34,8 +34,8 @@ export interface CharacterDef {
 export const CHARACTERS = [
   { id: 'zip', name: 'Zip', tagline: 'A fox who never brakes', color: '#ff7a1a', accent: '#fff3e0', stats: { speed: 4, accel: 3, handling: 3, weight: 2 } },
   { id: 'bonk', name: 'Bonk', tagline: 'Big bear, bigger bumper', color: '#8a5a3c', accent: '#f2c28b', stats: { speed: 5, accel: 2, handling: 2, weight: 5 } },
-  { id: 'volt', name: 'Volt', tagline: 'Wind-up robot, fully charged', color: '#2ec4f0', accent: '#d6e4ee', stats: { speed: 3, accel: 3, handling: 3, weight: 3 } },
-  { id: 'duckie', name: 'Duckie', tagline: 'Fresh out of the bathtub', color: '#ffd23f', accent: '#ff8a1f', stats: { speed: 2, accel: 5, handling: 4, weight: 1 } },
+  { id: 'volt', name: 'Volt', tagline: 'Wind-up robot, fully charged', color: '#2ec4f0', accent: '#d6e4ee', stats: { speed: 3, accel: 3, handling: 4, weight: 3 } },
+  { id: 'duckie', name: 'Duckie', tagline: 'Fresh out of the bathtub', color: '#ffd23f', accent: '#ff8a1f', stats: { speed: 2, accel: 5, handling: 5, weight: 1 } },
   { id: 'mochi', name: 'Mochi', tagline: 'Lands on four wheels', color: '#ff7eb6', accent: '#ffffff', stats: { speed: 3, accel: 4, handling: 5, weight: 2 } },
   { id: 'hopper', name: 'Hopper', tagline: 'Frog with a turbo croak', color: '#4cd964', accent: '#e8ffd9', stats: { speed: 4, accel: 3, handling: 2, weight: 4 } },
   { id: 'pebble', name: 'Pebble', tagline: 'Penguin on thin ice', color: '#3b4a6b', accent: '#ffffff', stats: { speed: 3, accel: 4, handling: 4, weight: 2 } },
@@ -53,9 +53,9 @@ export interface BodyDef {
 }
 
 export const BODIES = [
-  { id: 'racer', name: 'Racer', tagline: 'Low, light and quick', mod: { speed: 1, accel: 0, handling: 0, weight: -1 } },
-  { id: 'buggy', name: 'Buggy', tagline: 'Springy and nimble', mod: { speed: -1, accel: 1, handling: 1, weight: -1 } },
-  { id: 'truck', name: 'Monster', tagline: 'Heavy and unstoppable', mod: { speed: 0, accel: -1, handling: -1, weight: 2 } },
+  { id: 'racer', name: 'Racer', tagline: 'Low, light and quick', mod: { speed: 1, accel: -1, handling: -1, weight: -1 } },
+  { id: 'buggy', name: 'Buggy', tagline: 'Springy and nimble', mod: { speed: -1, accel: 2, handling: 1, weight: -1 } },
+  { id: 'truck', name: 'Monster', tagline: 'Heavy and unstoppable', mod: { speed: 0, accel: -1, handling: 0, weight: 2 } },
 ] as const satisfies readonly BodyDef[];
 
 export type BodyId = (typeof BODIES)[number]['id'];

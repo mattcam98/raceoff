@@ -8,7 +8,7 @@
 import type { ItemId } from '@raceoff/shared';
 import { hazardAt } from './hazards';
 import { GIANT_BLAST_RADIUS, OIL_RADIUS } from './items';
-import { DRIFT_TURN, KART_RADIUS, NO_INPUT, STEER_FALLOFF, type Kart, type KartInput } from './kart';
+import { DRIFT_TURN, enginePull, KART_RADIUS, NO_INPUT, STEER_FALLOFF, type Kart, type KartInput } from './kart';
 import { clamp, damp, fwdX, fwdZ, headingOf, rightX, rightZ, wrapAngle, type Rng } from './math';
 import type { Race } from './race';
 import type { TrackPath } from './track/build';
@@ -373,7 +373,7 @@ export class AiDriver {
         let d = 0;
         for (let t = 0.15; t <= 0.91; t += 0.15) {
           // Flooring it, speed builds the way the engine builds it.
-          if (floor && v < top) v = Math.min(top, v + Math.max((top - v) * k.params.accel, 9) * 0.15);
+          if (floor && v < top) v = Math.min(top, v + enginePull(k.params, top - v) * 0.15);
           d += v * 0.15;
           const x = k.x + fx * d;
           const z = k.z + fz * d;
