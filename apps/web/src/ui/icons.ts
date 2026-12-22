@@ -10,6 +10,7 @@ const glyph = (body: string, fill = false) =>
 
 export const ICONS = {
   sound: glyph('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'),
+  muted: glyph('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'),
   fullscreen: glyph('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'),
   pause: glyph('<rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/>'),
   gear: glyph('<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M19.23 9.65L21.98 9.87L21.98 14.13L19.23 14.35L18.77 15.44L20.56 17.55L17.55 20.56L15.44 18.77L14.35 19.23L14.13 21.98L9.87 21.98L9.65 19.23L8.56 18.77L6.45 20.56L3.44 17.55L5.23 15.44L4.77 14.35L2.02 14.13L2.02 9.87L4.77 9.65L5.23 8.56L3.44 6.45L6.45 3.44L8.56 5.23L9.65 4.77L9.87 2.02L14.13 2.02L14.35 4.77L15.44 5.23L17.55 3.44L20.56 6.45L18.77 8.56Z M12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8Z"/>'),

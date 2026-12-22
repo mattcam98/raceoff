@@ -85,6 +85,13 @@
   transform: translateX(50%);
   flex-direction: row;
 }
+/* Three views: the right edge is where the second player's place number is, so into the spare quarter's corner. */
+.tv__hud:has(> .hud:not([hidden]) > .hud-tower[data-layout='spare']) ~ .tv__corner {
+  top: auto;
+  bottom: 12px;
+  transform: none;
+  flex-direction: row;
+}
 .tv__corner.is-idle {
   opacity: 0;
   pointer-events: none;

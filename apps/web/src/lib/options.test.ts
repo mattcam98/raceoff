@@ -7,6 +7,11 @@ describe('TV options', () => {
     expect(cleanOptions({ quality: 'low' }).quality).toBe('low');
   });
 
+  it('keeps volumes between silent and full', () => {
+    expect(cleanOptions({ master: 0, music: 0.4, effects: 7, muted: 'yes' })).toMatchObject({ master: 0, music: 0.4, effects: 1, muted: false });
+    expect(cleanOptions({ master: NaN }).master).toBe(1);
+  });
+
   it('follows the device on motion until told otherwise', () => {
     expect(reducedMotion(null, true)).toBe(true);
     expect(reducedMotion(null, false)).toBe(false);

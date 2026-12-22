@@ -120,7 +120,9 @@ sparks at orange: purple is for drifting by hand.
 
 **On the keyboard.** For a quick game without phones, add up to two keyboard
 players in the lobby: W A S D, Space to drift, E for items; and the arrow
-keys, Right Shift to drift, Enter for items. On the TV, Esc or P pauses.
+keys, Right Shift to drift, Enter for items. On the TV, Esc or P pauses,
+M mutes and F is full screen. The pause menu also has this TV's volumes, camera
+motion (reduced leaves out the shake, zoom and swoops) and picture quality.
 
 ### Items
 

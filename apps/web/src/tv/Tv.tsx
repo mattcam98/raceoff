@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'wouter';
 import { music, songFor } from '../audio/music';
-import { audioReady, play, unlockAudio } from '../audio/sound';
+import { audioReady, play, setVolumes, unlockAudio, watchAudio } from '../audio/sound';
 import { GameView } from '../game3d/view';
 import { api, TvLink, useLink } from '../lib/net';
+import { options } from '../lib/options';
 import { tvKey } from '../lib/storage';
 import { Loading } from '../App';
 import { Icon } from '../ui/Icon';
@@ -68,6 +69,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
   const hudRef = useRef<HTMLDivElement>(null);
   const [director, setDirector] = useState<Director | null>(null);
   const [sound, setSound] = useState(audioReady());
+  const { muted } = useSyncExternalStore(options.subscribe, options.get);
   const [lost, setLost] = useState(false);
   const [, go] = useLocation();
   // The corner buttons get out of the way once nobody is at the mouse.
@@ -126,6 +128,18 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
     if (director && snap?.room) director.setRoom(snap.room);
   }, [director, snap?.room]);
 
+  // The browser can take sound away again (another app, a sleeping TV): the prompt comes back when it does.
+  useEffect(() => {
+    const apply = () => setVolumes(options.get());
+    apply();
+    watchAudio(() => setSound(audioReady()));
+    const stop = options.subscribe(apply);
+    return () => {
+      watchAudio(() => {});
+      stop();
+    };
+  }, []);
+
   // Another screen took the room over, or it closed: stop racing, rendering and playing sound behind the notice.
   const over = snap?.status === 'ended' || snap?.status === 'rejected';
   useEffect(() => {
@@ -135,10 +149,12 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
   // Keys for the TV itself: full screen, pause.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      const at = e.target as HTMLInputElement | null;
+      if (at?.tagName === 'INPUT' && at.type !== 'range') return;
       // Keyboard players never click: any key unlocks the sound too.
       if (!audioReady()) enableSound();
       if (e.code === 'KeyF' && !e.repeat) toggleFullscreen();
+      if (e.code === 'KeyM' && !e.repeat) toggleMute();
       if ((e.code === 'Escape' || e.code === 'KeyP') && director && !lost) {
         const st = director.getState();
         if (st.phase === 'race' || st.phase === 'intro') director.setPaused(!st.paused);
@@ -203,6 +219,11 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
             <Icon name="sound" /> Click for sound
           </button>
         )}
+        {sound && (
+          <button className="pill pill--icon" onClick={toggleMute} title={muted ? 'Sound on (M)' : 'Mute (M)'} aria-label="Mute" aria-pressed={muted}>
+            <Icon name={muted ? 'muted' : 'sound'} />
+          </button>
+        )}
         <button className="pill pill--icon" onClick={toggleFullscreen} title="Full screen (F)" aria-label="Full screen">
           <Icon name="fullscreen" />
         </button>
@@ -231,6 +252,10 @@ function Restoring() {
       </div>
     </div>
   );
+}
+
+function toggleMute() {
+  options.set({ muted: !options.get().muted });
 }
 
 function toggleFullscreen() {

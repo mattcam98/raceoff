@@ -100,9 +100,22 @@ function PauseOptions() {
   const o = useSyncExternalStore(options.subscribe, options.get);
   return (
     <div className="pause__options">
+      <Volume label="Volume" value={o.master} set={(master) => options.set({ master, muted: false })} />
+      <Volume label="Music" value={o.music} set={(music) => options.set({ music })} />
+      <Volume label="Effects" value={o.effects} set={(effects) => options.set({ effects })} />
+      <Choice label="Sound (M)" value={o.muted ? 'off' : 'on'} all={['on', 'off'] as const} pick={(v) => options.set({ muted: v === 'off' })} />
       <Choice label="Camera motion" value={reducedMotion() ? 'reduced' : 'full'} all={['full', 'reduced'] as const} pick={(motion) => options.set({ motion })} />
       <Choice label="Picture" value={o.quality} all={['auto', ...TIERS] as const} pick={(quality) => options.set({ quality })} />
     </div>
+  );
+}
+
+function Volume({ label, value, set }: { label: string; value: number; set: (v: number) => void }) {
+  return (
+    <label className="pause__row">
+      <span>{label}</span>
+      <input type="range" min={0} max={100} step={5} value={Math.round(value * 100)} onChange={(e) => set(Number(e.target.value) / 100)} />
+    </label>
   );
 }
 

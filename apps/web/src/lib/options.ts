@@ -9,17 +9,27 @@ export interface TvOptions {
   quality: QualityMode;
   /** Shake, roll, zoom and blur of the cameras. Null follows the device's own reduced-motion setting. */
   motion: 'full' | 'reduced' | null;
+  /** Volumes, 0 to 1. */
+  master: number;
+  music: number;
+  effects: number;
+  muted: boolean;
 }
 
-const DEFAULTS: TvOptions = { quality: 'auto', motion: null };
+const DEFAULTS: TvOptions = { quality: 'auto', motion: null, master: 1, music: 1, effects: 1, muted: false };
 
 /** Whatever was stored, made safe: a value from an older version or a hand edit falls back to the default. */
 export function cleanOptions(raw: unknown): TvOptions {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const oneOf = <T>(v: unknown, all: readonly T[], fallback: T) => (all.includes(v as T) ? (v as T) : fallback);
+  const volume = (v: unknown, fallback: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : fallback);
   return {
     quality: oneOf<QualityMode>(o.quality, ['auto', ...TIERS], DEFAULTS.quality),
     motion: oneOf<TvOptions['motion']>(o.motion, ['full', 'reduced'], DEFAULTS.motion),
+    master: volume(o.master, DEFAULTS.master),
+    music: volume(o.music, DEFAULTS.music),
+    effects: volume(o.effects, DEFAULTS.effects),
+    muted: o.muted === true,
   };
 }
 
