@@ -36,7 +36,7 @@ function useJoinBase() {
   return join;
 }
 
-export function Lobby({ director, link, room, awake }: { director: Director; link: TvLink; room: RoomView; awake: boolean }) {
+export function Lobby({ director, link, room, awake, startIn }: { director: Director; link: TvLink; room: RoomView; awake: boolean; startIn: number | null }) {
   const { base, reachable } = useJoinBase();
   const url = `${base}/join/${room.code}`;
   const [qr, setQr] = useState<string | null>(null);
@@ -211,6 +211,24 @@ export function Lobby({ director, link, room, awake }: { director: Director; lin
           </button>
         </footer>
       </section>
+      {startIn !== null && (
+        <div className="modal">
+          <div className="modal__card starting" role="dialog" aria-modal="true" aria-label="Starting soon">
+            <p>Starting in</p>
+            <b key={startIn}>{startIn}</b>
+            <p>
+              Not ready yet:{' '}
+              {director
+                .waitingFor()
+                .map((p) => p.name)
+                .join(', ')}
+            </p>
+            <button className="btn btn--big" autoFocus onClick={() => director.command('cancel')}>
+              Wait for them
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

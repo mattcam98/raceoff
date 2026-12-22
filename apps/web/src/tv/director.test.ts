@@ -1,4 +1,4 @@
-import { BTN } from '@raceoff/shared';
+import { BTN, type PlayerInfo } from '@raceoff/shared';
 import { describe, expect, it } from 'vitest';
 import { player, stage } from './director.harness';
 
@@ -160,5 +160,51 @@ describe('who has a kart', () => {
     s.start();
     s.setRoom([]);
     expect(s.phase).toBe('lobby');
+  });
+});
+
+describe('starting before everyone is ready', () => {
+  const lobby = (bob: Partial<PlayerInfo> = {}) => {
+    const s = stage();
+    s.setRoom([player('ann', 0, { ready: false }), player('bob', 1, { ready: false, ...bob })]);
+    s.link.onCommand({ pid: 'ann', cmd: 'start' });
+    return s;
+  };
+
+  it('counts five seconds down for everyone to see, then starts', () => {
+    const s = lobby();
+    expect(s.phase).toBe('lobby');
+    expect(s.sent.status.at(-1)!.startIn).toBe(5);
+    s.run(2.5);
+    expect(s.sent.status.at(-1)!.startIn).toBe(3);
+    expect(s.run(5, () => s.phase === 'intro')).toBeCloseTo(2.5, 1);
+    expect(s.sent.status.at(-1)!.startIn).toBeNull();
+  });
+
+  it('can be called off, and a second tap of Start changes nothing', () => {
+    const s = lobby();
+    s.run(1.5);
+    s.link.onCommand({ pid: 'ann', cmd: 'start' });
+    s.run(0.1);
+    expect(s.sent.status.at(-1)!.startIn).toBe(4);
+    s.link.onCommand({ pid: 'ann', cmd: 'cancel' });
+    expect(s.sent.status.at(-1)!.startIn).toBeNull();
+    s.run(10);
+    expect(s.phase).toBe('lobby');
+  });
+
+  it('starts as soon as the last one is ready, the host’s own tap counting as ready', () => {
+    const s = lobby();
+    s.run(1);
+    s.setRoom([player('ann', 0, { ready: false }), player('bob', 1)]);
+    expect(s.phase).toBe('intro');
+  });
+
+  it('does not wait for a phone that is asleep, or for the bench', () => {
+    expect(lobby({ connected: false }).phase).toBe('intro');
+    const s = stage();
+    s.setRoom([0, 1, 2, 3, 4].map((i) => player(`p${i}`, i, { ready: i < 4 })));
+    s.director.command('start');
+    expect(s.phase).toBe('intro');
   });
 });

@@ -125,6 +125,8 @@ export interface GameStatus {
   /** Records broken in the race just run, for the phones to celebrate. */
   records: RecordNews[];
   paused: boolean;
+  /** In the lobby, once Start is pressed before everyone is ready: whole seconds until the race starts anyway. */
+  startIn?: number | null;
   /** Players with a kart in the race under way: anyone else joined too late for it. */
   racers: string[];
 }
@@ -315,6 +317,7 @@ export const GameStatusSchema: z.ZodType<GameStatus> = z.object({
     .max(MAX_RACERS),
   records: z.array(z.object({ kind: z.enum(['lap', 'race']), track: label, name: label, time: z.number() })).max(MAX_RACERS),
   paused: z.boolean(),
+  startIn: timeOrNull.optional(),
   racers: z.array(label).max(MAX_PLAYERS),
 });
 
@@ -348,8 +351,8 @@ export type Handshake = z.infer<typeof HandshakeSchema>;
 export const PickSchema = z.object({ character: CharacterIdSchema, body: BodyIdSchema });
 export const NameSchema = z.string().trim().min(1).max(NAME_MAX);
 
-/** What a VIP phone can ask the TV to do between races. */
-export const MenuCommandSchema = z.enum(['start', 'next', 'again', 'lobby', 'skip', 'pause', 'resume']);
+/** What a VIP phone can ask the TV to do between races. `cancel` calls off a start that is counting down. */
+export const MenuCommandSchema = z.enum(['start', 'cancel', 'next', 'again', 'lobby', 'skip', 'pause', 'resume']);
 export type MenuCommand = z.infer<typeof MenuCommandSchema>;
 /** The screen a menu tap was made on. The TV ignores a tap meant for a screen that has gone. */
 export const CommandWhenSchema = z.object({ phase: z.enum(PHASES), raceIndex: z.number() }).optional();

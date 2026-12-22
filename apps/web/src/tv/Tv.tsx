@@ -132,6 +132,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
       if (e.code === 'KeyF' && !e.repeat) toggleFullscreen();
       if ((e.code === 'Escape' || e.code === 'KeyP') && director) {
         const st = director.getState();
+        if (st.startIn !== null) director.command('cancel');
         if (st.phase === 'race' || st.phase === 'intro') director.setPaused(!st.paused);
       }
     };
@@ -213,7 +214,7 @@ function TvOverlay({ director, link, room, awake }: { director: Director; link: 
   }, [st.phase]);
   switch (st.phase) {
     case 'lobby':
-      return <Lobby director={director} link={link} room={room} awake={awake} />;
+      return <Lobby director={director} link={link} room={room} awake={awake} startIn={st.startIn} />;
     case 'intro':
       return (
         <>

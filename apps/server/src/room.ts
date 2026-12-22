@@ -296,6 +296,7 @@ export class Room {
       const status = parsed.data;
       if (status.phase === 'race' && this.status.phase !== 'race') this.racing = new Set([...this.seats.values()].map((s) => s.info.name));
       if (status.phase === 'results' && this.status.phase === 'race') this.raced = status.racers;
+      const arrived = status.phase !== this.status.phase;
       this.status = status;
       // The line-up holds for a whole cup, so its points mean something. A cup abandoned part way still counts.
       if (this.raced && (status.phase === 'lobby' || status.raceIndex + 1 >= status.raceCount)) {
@@ -308,7 +309,7 @@ export class Room {
       this.touch();
       socket.to(this.code).emit('status', status);
       // Back in the lobby, everyone readies up afresh.
-      if (status.phase === 'lobby') this.resetReady();
+      if (status.phase === 'lobby' && arrived) this.resetReady();
     });
     socket.on('tv:hud', (raw) => {
       const huds = HudsSchema.safeParse(raw);

@@ -448,6 +448,22 @@
   margin-bottom: 0.8em;
 }
 
+/* ---- Start pressed before everyone is ready */
+.starting p {
+  margin: 0;
+  font-size: 1.4em;
+  font-weight: 700;
+}
+.starting b {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 8em;
+  line-height: 1;
+  color: var(--sun);
+  animation: pop-in 300ms var(--spring);
+}
+
 /* ---- settings */
 .lobby__panel {
   background: var(--glass-strong);

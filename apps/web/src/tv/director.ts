@@ -40,6 +40,8 @@ export interface DirectorState {
   paused: boolean;
   /** Seconds until results move on by themselves. */
   autoIn: number | null;
+  /** Seconds until a race started before everyone was ready begins. */
+  startIn: number | null;
 }
 
 interface PadState {
@@ -63,6 +65,8 @@ const TAP_GUARD = 0.6;
 /** How long the race runs on for the giants once every human is home, unless the computers finish first. */
 const GIANT_TIME = 30;
 const RESULTS_AUTO = 18;
+/** The wait when Start is pressed before everyone is ready. */
+const START_WAIT = 5;
 const ITEM_SOUNDS: Record<string, SoundName> = {
   ball: 'throw', ball3: 'throw', seeker: 'bee', oil: 'oil', bomb: 'bombThrow', plane: 'jet', shield: 'shield',
   nitro: 'nitro', nitro3: 'nitro', sugar: 'sugar', rocket: 'rocket',
@@ -70,7 +74,7 @@ const ITEM_SOUNDS: Record<string, SoundName> = {
 
 export class Director {
   private state: DirectorState = {
-    phase: 'lobby', track: 'breakfast', raceIndex: 0, raceCount: 1, results: [], standings: [], records: [], paused: false, autoIn: null,
+    phase: 'lobby', track: 'breakfast', raceIndex: 0, raceCount: 1, results: [], standings: [], records: [], paused: false, autoIn: null, startIn: null,
   };
   private listeners = new Set<() => void>();
   private room: RoomView | null = null;
@@ -93,6 +97,9 @@ export class Director {
   private hudSent = new Map<string, string>();
   private hudTimer = 0;
   private autoT = 0;
+  private startT = 0;
+  /** The host whose phone pressed Start: that counts as being ready. */
+  private starter: string | undefined;
   private attractTrack = '';
   private running = false;
   /** Development aid: computers drive the humans' karts too. */
@@ -125,7 +132,7 @@ export class Director {
       p.itemSeen = i.i;
       p.quiet = 0;
     };
-    link.onCommand = ({ cmd, when }) => this.tap(cmd, when);
+    link.onCommand = ({ pid, cmd, when }) => this.tap(cmd, when, pid);
     link.onGiant = (move) => this.giantMove(move);
     view.onLayout = (rects) => this.hud.layout(rects);
   }
@@ -193,6 +200,7 @@ export class Director {
     this.markAway();
     // Everyone has gone home.
     if (!room.players.length && this.state.phase !== 'lobby') return this.toLobby();
+    if (this.state.startIn !== null && !this.waitingFor().length) this.startSeries();
     // New arrivals get a little pop.
     if (prev && room.players.length > prev.players.length && this.state.phase === 'lobby') play('join');
     if (this.state.phase === 'lobby' && this.attract) {
@@ -223,15 +231,15 @@ export class Director {
   // ---------------------------------------------------------------- commands
 
   /** A menu button, pressed on the TV or (saying on which screen) on the host's phone. */
-  tap(cmd: MenuCommand, when?: CommandWhen) {
+  tap(cmd: MenuCommand, when?: CommandWhen, pid?: string) {
     const { phase, raceIndex } = this.state;
     // Pausing and resuming mean the same wherever they arrive.
     if (cmd !== 'pause' && cmd !== 'resume' && when && (when.phase !== phase || when.raceIndex !== raceIndex)) return;
     if ((phase === 'results' || phase === 'standings' || phase === 'podium') && this.phaseT < TAP_GUARD) return;
-    this.command(cmd);
+    this.command(cmd, pid);
   }
 
-  command(cmd: MenuCommand) {
+  command(cmd: MenuCommand, pid?: string) {
     const phase = this.state.phase;
     if (cmd === 'pause' && (phase === 'race' || phase === 'intro')) return this.setPaused(true);
     if (cmd === 'resume') return this.setPaused(false);
@@ -245,7 +253,11 @@ export class Director {
     }
     switch (phase) {
       case 'lobby':
-        if (cmd === 'start') this.startSeries();
+        if (cmd === 'start' && this.state.startIn === null) {
+          this.starter = pid;
+          if (this.waitingFor().length) this.countDown(START_WAIT);
+          else this.startSeries();
+        } else if (cmd === 'cancel') this.countDown(null);
         break;
       case 'intro':
         if (cmd === 'skip' || cmd === 'next') this.phaseT = INTRO_SECONDS;
@@ -275,6 +287,19 @@ export class Director {
     this.set({ paused });
     play(paused ? 'back' : 'select');
     if (paused) this.stopEngines();
+    this.publish();
+  }
+
+  /** Racers who are here but not ready. Nobody waits for a phone that is asleep, or for the bench. */
+  waitingFor(): PlayerInfo[] {
+    return this.racers().filter((p) => p.connected && !p.ready && p.id !== this.starter);
+  }
+
+  private countDown(startIn: number | null) {
+    if (startIn === this.state.startIn) return;
+    if (this.state.startIn === null) this.startT = START_WAIT;
+    this.set({ startIn });
+    play(startIn === null ? 'back' : 'count');
     this.publish();
   }
 
@@ -315,14 +340,14 @@ export class Director {
     this.settings = s;
     this.tracks = s.mode === 'gp' ? cupTracks(s.cup).map((t) => t.id) : [s.track === 'random' ? TRACKS[Math.floor(Math.random() * TRACKS.length)].id : s.track];
     this.series = [];
-    this.set({ raceIndex: 0, raceCount: this.tracks.length, results: [], standings: [], records: [] });
+    this.set({ raceIndex: 0, raceCount: this.tracks.length, results: [], standings: [], records: [], startIn: null });
     play('start');
     this.beginRace();
   }
 
   /** The players with a kart in the next race: the room's first four slots. The rest are on the bench. */
   private racers(): PlayerInfo[] {
-    return this.room!.players.filter((p) => p.slot < MAX_PLAYERS).sort((a, b) => a.slot - b.slot);
+    return (this.room?.players ?? []).filter((p) => p.slot < MAX_PLAYERS).sort((a, b) => a.slot - b.slot);
   }
 
   /** Those players, then computers to fill the grid, each with their running points. */
@@ -509,7 +534,7 @@ export class Director {
   toLobby() {
     this.stopEngines();
     this.series = [];
-    this.set({ phase: 'lobby', raceIndex: 0, results: [], standings: [], records: [], paused: false, autoIn: null });
+    this.set({ phase: 'lobby', raceIndex: 0, results: [], standings: [], records: [], paused: false, autoIn: null, startIn: null });
     this.startAttract();
     this.publish();
   }
@@ -519,7 +544,7 @@ export class Director {
     const st = this.state;
     const status: GameStatus = {
       phase: st.phase, track: st.phase === 'lobby' ? null : st.track, raceIndex: st.raceIndex, raceCount: st.raceCount,
-      standings: st.phase === 'results' ? st.results : st.standings, records: st.records, paused: st.paused,
+      standings: st.phase === 'results' ? st.results : st.standings, records: st.records, paused: st.paused, startIn: st.startIn,
       racers: st.phase === 'lobby' ? [] : this.series.filter((r) => !r.cpu).map((r) => r.id),
     };
     this.link.status(status);
@@ -538,6 +563,11 @@ export class Director {
     if (race && !paused) {
       this.phaseT += dt;
       if (phase === 'intro' && this.phaseT >= INTRO_SECONDS) this.toRace();
+      if (this.state.startIn !== null) {
+        this.startT -= dt;
+        if (this.startT <= 0) return this.startSeries();
+        this.countDown(Math.ceil(this.startT));
+      }
       const stepping = phase === 'lobby' || phase === 'race' || phase === 'results' || phase === 'standings';
       if (stepping) {
         this.acc += dt;

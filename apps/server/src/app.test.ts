@@ -201,6 +201,23 @@ describe('play', () => {
     expect(bGot).toBe(0);
   });
 
+  it('keeps everyone ready while the start counts down, and asks afresh after a race', async () => {
+    const { code, tv } = await room();
+    const join = await post<{ token: string }>(`/api/rooms/${code}/join`, { name: 'Red' });
+    const phone = await open({ role: 'player', code, token: join.body.token });
+    const ready = next(tv, 'room', (r) => r.players[0].ready);
+    phone.emit('p:ready', true);
+    await ready;
+    const heard = next(phone, 'status', (s) => s.startIn === 4);
+    tv.emit('tv:status', { ...IDLE_STATUS, startIn: 4 });
+    await heard;
+    expect(app.rooms.get(code)!.view().players[0].ready).toBe(true);
+    const reset = next(tv, 'room', (r) => !r.players[0].ready);
+    startRace(tv);
+    tv.emit('tv:status', IDLE_STATUS);
+    await reset;
+  });
+
   it('keeps race records and reports the ones broken', async () => {
     const { code, tv } = await room();
     await post(`/api/rooms/${code}/join`, { name: 'Ace' });

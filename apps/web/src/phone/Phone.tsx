@@ -146,7 +146,7 @@ function Seated({ code, seat, onLost }: { code: string; seat: Seat; onLost: () =
   } else if (game.phase === 'intro' || game.phase === 'race') {
     body = <Controller link={link} me={me} game={game} vip={vip} room={room} />;
   } else if (game.phase === 'lobby') {
-    body = <Pick link={link} me={me} room={room} vip={vip} />;
+    body = <Pick link={link} me={me} room={room} vip={vip} startIn={game.startIn ?? null} />;
   } else {
     body = <After link={link} me={me} game={game} vip={vip} room={room} />;
   }
@@ -206,7 +206,7 @@ function Waiting({ me, link, vip, game, room }: { me: PlayerInfo; link: PhoneLin
 
 // ---------------------------------------------------------------- picking a kart
 
-function Pick({ link, me, room, vip }: { link: PhoneLink; me: PlayerInfo; room: RoomView; vip: boolean }) {
+function Pick({ link, me, room, vip, startIn }: { link: PhoneLink; me: PlayerInfo; room: RoomView; vip: boolean; startIn: number | null }) {
   const [view, setView] = useState<'kart' | 'settings'>('kart');
   const ch = characterById(me.character);
   const stats = combinedStats(me.character, me.body);
@@ -296,6 +296,18 @@ function Pick({ link, me, room, vip }: { link: PhoneLink; me: PlayerInfo; room: 
         </p>
       )}
       <footer className="pick-foot">
+        {startIn !== null && (
+          <div className="starting-soon" role="status">
+            <b>Starting in {startIn}</b>
+            {vip ? (
+              <button className="btn btn--tiny" onClick={() => link.command('cancel')}>
+                Wait
+              </button>
+            ) : (
+              !me.ready && !onBench(me) && <span>Press Ready!</span>
+            )}
+          </div>
+        )}
         {vip && onBench(me) ? (
           <button className="btn btn--go btn--big btn--wide" onClick={() => (buzz('go'), link.command('start'))}>
             Start {room.settings.mode === 'gp' ? 'cup' : 'race'}

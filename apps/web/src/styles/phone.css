@@ -252,6 +252,33 @@
 .pick-foot .btn {
   flex: 1;
 }
+/* Over the buttons, which stay where the thumb expects them. */
+.starting-soon {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 14px;
+  right: 14px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--sun);
+  color: #2a1c00;
+  font-weight: 800;
+  box-shadow: var(--shadow);
+}
+.starting-soon b {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+}
+.starting-soon .btn {
+  flex: none;
+}
 .pick-wait {
   text-align: center;
   color: var(--text-faint);
