@@ -10,6 +10,7 @@ import { clamp, colliderDistance, damp, fwdX, fwdZ, lerp, rightX, rightZ, wrapAn
 import { Fx } from './fx';
 import { emitEvent, emitKart } from './fxKart';
 import { environmentFor } from './env';
+import { chaseFeel } from './feel';
 import { disposeTree, mat } from './kit';
 import { headlightTexture } from './fxTextures';
 import { ItemsView } from './items3d';
@@ -22,7 +23,7 @@ import { Skids } from './skids';
 import { tex } from './textures';
 import type { Theme } from './themes';
 import { buildWorld, type World } from './world';
-import { options } from '../lib/options';
+import { options, reducedMotion } from '../lib/options';
 
 export type CameraMode = 'chase' | 'intro' | 'cinema' | 'podium';
 export type Layout = 'split' | 'shared' | 'cinema';
@@ -783,8 +784,8 @@ export class GameView {
     }
     const sp = clamp(Math.max(0, k.speed) / k.params.maxSpeed, 0, 1.6);
     const boost = k.boost > 0 || k.rocket > 0;
-    // Faster pulls the camera back and up a touch; a boost pulls it further, so the kart surges away from it.
-    const dist = 5.7 + sp * 1.1 + (boost ? 1 : 0) + (k.rocket > 0 ? 0.8 : 0);
+    const feel = chaseFeel(sp, boost, k.rocket > 0, reducedMotion());
+    const dist = feel.dist;
     const height = 2.55 + sp * 0.45;
     // A drift's hop is a little bounce under a steady camera: hold the height of the ground through it, so the
     // view does not bob on every drift. Real jumps are followed as before.
@@ -822,9 +823,7 @@ export class GameView {
       damp(c.look.y, baseY + 1.45, 8, dt),
       damp(c.look.z, kp.z + Math.cos(c.heading) * lookAhead + rightZ(c.heading) * inside, 14, dt),
     );
-    // Field of view widens with speed, and kicks out on a boost then settles: the rush of speed.
-    const fovWant = 62 + sp * 6 + (boost ? 8 : 0) + (k.rocket > 0 ? 5 : 0);
-    c.fov = damp(c.fov, fovWant, fovWant > c.fov ? 7 : 2.5, dt);
+    c.fov = damp(c.fov, feel.fov, feel.fov > c.fov ? 7 : 2.5, dt);
     c.camera.fov = c.fov;
     // A spring for dips from landings and hits.
     if (dt > 0) {
@@ -832,10 +831,10 @@ export class GameView {
       c.dip += c.dipV * dt;
     }
     c.camera.position.copy(c.pos);
-    c.camera.position.y += c.dip * 0.12;
+    c.camera.position.y += c.dip * 0.12 * feel.sway;
     if (c.shake > 0 && dt > 0) {
       c.shake = Math.max(0, c.shake - dt * 1.8);
-      const s = c.shake * c.shake * 0.8;
+      const s = c.shake * c.shake * 0.8 * feel.sway;
       c.camera.position.x += (Math.random() - 0.5) * s;
       c.camera.position.y += (Math.random() - 0.5) * s;
     }
@@ -843,8 +842,8 @@ export class GameView {
     // Bank gently into turns, by how fast the camera is swinging round.
     const swing = dt > 0 ? wrapAngle(c.heading - before) / dt : 0;
     c.roll = damp(c.roll, clamp(swing * 0.03, -0.07, 0.07), 5, dt);
-    c.camera.rotateZ(c.roll);
-    c.blur = damp(c.blur, k.rocket > 0 ? 1 : boost ? 0.6 : clamp((sp - 1) * 2, 0, 0.4), boost ? 8 : 3, dt);
+    c.camera.rotateZ(c.roll * feel.sway);
+    c.blur = damp(c.blur, feel.blur, boost ? 8 : 3, dt);
   }
 
   /**
@@ -935,7 +934,9 @@ export class GameView {
     const track = this.track!;
     this.introT += dt;
     const T = 4.2;
-    const t = clamp(this.introT / T, 0, 1);
+    let t = clamp(this.introT / T, 0, 1);
+    // Reduced motion: two still pictures with a cut between them, no crane and no swoop.
+    if (reducedMotion()) t = t < 0.55 ? 0 : 1;
     const smooth = (x: number) => x * x * x * (x * (x * 6 - 15) + 10);
     const b = track.bounds;
     const cx = (b.minX + b.maxX) / 2;

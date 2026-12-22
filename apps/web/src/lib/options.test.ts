@@ -1,10 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cleanOptions, options } from './options';
+import { cleanOptions, options, reducedMotion } from './options';
 
 describe('TV options', () => {
   it('falls back to defaults for anything unknown', () => {
     expect(cleanOptions(null)).toEqual(cleanOptions({ quality: 'best' }));
     expect(cleanOptions({ quality: 'low' }).quality).toBe('low');
+  });
+
+  it('follows the device on motion until told otherwise', () => {
+    expect(reducedMotion(null, true)).toBe(true);
+    expect(reducedMotion(null, false)).toBe(false);
+    expect(reducedMotion('full', true)).toBe(false);
+    expect(reducedMotion('reduced', false)).toBe(true);
   });
 
   it('tells its listeners', () => {

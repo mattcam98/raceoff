@@ -7,9 +7,11 @@ import { prefs } from './storage';
 
 export interface TvOptions {
   quality: QualityMode;
+  /** Shake, roll, zoom and blur of the cameras. Null follows the device's own reduced-motion setting. */
+  motion: 'full' | 'reduced' | null;
 }
 
-const DEFAULTS: TvOptions = { quality: 'auto' };
+const DEFAULTS: TvOptions = { quality: 'auto', motion: null };
 
 /** Whatever was stored, made safe: a value from an older version or a hand edit falls back to the default. */
 export function cleanOptions(raw: unknown): TvOptions {
@@ -17,6 +19,7 @@ export function cleanOptions(raw: unknown): TvOptions {
   const oneOf = <T>(v: unknown, all: readonly T[], fallback: T) => (all.includes(v as T) ? (v as T) : fallback);
   return {
     quality: oneOf<QualityMode>(o.quality, ['auto', ...TIERS], DEFAULTS.quality),
+    motion: oneOf<TvOptions['motion']>(o.motion, ['full', 'reduced'], DEFAULTS.motion),
   };
 }
 
@@ -35,3 +38,8 @@ export const options = {
     return () => void listeners.delete(fn);
   },
 };
+
+const lessMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+/** Whether the cameras should hold steady: the choice made here, or else what the device asks for. */
+export const reducedMotion = (motion = current.motion, device = !!lessMotion?.matches) => (motion ? motion === 'reduced' : device);
