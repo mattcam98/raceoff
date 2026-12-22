@@ -14,7 +14,8 @@ test('four phones share the screen, and every quarter is drawn', async ({ room }
 
   const quarters = await tv.evaluate(() => {
     const { director, view } = window.raceoff;
-    // The drawing is only readable in the task that drew it.
+    // Without the fixture's skipping of frames in software. The drawing is only readable in the task that drew it.
+    delete view.render;
     director.frame(director.last + 16);
     const small = Object.assign(document.createElement('canvas'), { width: 320, height: 180 });
     const g = small.getContext('2d')!;

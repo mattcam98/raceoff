@@ -26,11 +26,24 @@ export const test = base.extend<{ room: Room }, { url: string }>({
     const open = async (b: Browser, options: Parameters<Browser['newContext']>[0]) => (await b.newContext(options)).newPage();
 
     const tv = watch(await open(browser, { viewport: { width: 1280, height: 720 } }), 'TV');
-    await tv.addInitScript(tvStorage, software ? 'quality=low&pr=0.5' : 'quality=high');
+    await tv.addInitScript(tvStorage, software ? 'quality=low&pr=0.25' : 'quality=high');
     await tv.goto(`${url}/tv`);
     await tv.waitForURL(/\/tv\/[A-Z]{4}$/);
     const code = tv.url().slice(-4);
     await tv.waitForFunction(() => window.raceoff?.link.getSnapshot().room);
+    if (software) {
+      // Drawn on the processor, a frame takes a good part of a second: a few are enough to show that it works.
+      await tv.evaluate(() => {
+        const { view } = window.raceoff;
+        const render = view.render;
+        let last = 0;
+        view.render = (...args: unknown[]) => {
+          if (performance.now() - last < 2000) return;
+          render.apply(view, args);
+          last = performance.now();
+        };
+      });
+    }
 
     await use({
       tv,

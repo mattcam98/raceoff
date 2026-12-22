@@ -7,7 +7,7 @@ export default defineConfig({
   fullyParallel: true,
   // Several races drawn at once on one graphics card (or, in CI, on the processor) only slow each other down.
   workers: software ? 2 : 3,
-  timeout: software ? 180_000 : 60_000,
+  timeout: software ? 300_000 : 60_000,
   expect: { timeout: software ? 30_000 : 10_000 },
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['list'], ['github']] : 'list',

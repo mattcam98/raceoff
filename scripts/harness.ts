@@ -115,6 +115,7 @@ export const runAhead = (tv: Page, until: Ahead): Promise<string> =>
   tv.evaluate(({ phase, raceTime, seconds = 900, draw }) => {
     const { director, view, link } = window.raceoff;
     const { huds, haptic } = link;
+    const { render } = view;
     const step = draw ? 1000 / 60 : 100;
     const there = () => director.getState().phase === phase || (raceTime !== undefined && director.getState().phase === 'race' && director.currentRace.time >= raceTime);
     if (!draw) {
@@ -125,7 +126,7 @@ export const runAhead = (tv: Page, until: Ahead): Promise<string> =>
     try {
       for (let t = 0; t < seconds * 1000 && !there(); t += step) director.frame(director.last + step);
     } finally {
-      if (!draw) delete view.render;
+      view.render = render;
       Object.assign(link, { huds, haptic });
       director.last = performance.now();
     }
