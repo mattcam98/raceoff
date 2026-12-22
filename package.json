@@ -15,11 +15,15 @@
     "dev": "concurrently -k -n server,web -c yellow,cyan \"npm run dev -w @raceoff/server\" \"npm run dev -w @raceoff/web\"",
     "build": "npm run build -w @raceoff/web && npm run build -w @raceoff/server",
     "start": "node apps/server/dist/index.js",
-    "typecheck": "npm run typecheck --workspaces",
+    "typecheck": "npm run typecheck --workspaces && tsc -p e2e",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "e2e": "npm run build && playwright test -c e2e",
+    "shoot": "npm run build --silent && tsx scripts/shoot.ts",
+    "loadtest": "npm run build -w @raceoff/server --silent && tsx scripts/loadtest.ts"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.5",
     "concurrently": "^10.0.6",
     "typescript": "^7.0.2",

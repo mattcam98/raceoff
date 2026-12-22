@@ -211,5 +211,45 @@ files.
 ```sh
 npm test              # simulation and server tests, including full computer races on every track
 npm run typecheck
+npm run e2e           # builds, then plays it in a real browser: a TV and up to four phones (e2e/)
 npx tsx scripts/trackmap.ts garage out.png   # a track's compiled map with a computer race traced over it
 ```
+
+The browser tests start the built server on a free port with a throwaway data
+folder and drive it with the installed Microsoft Edge, drawing on the graphics
+card. CI uses Playwright's Chromium and draws in software; `E2E_SOFTWARE=1`
+does the same drawing locally. One file: `npx playwright test -c e2e split`
+(it runs whatever was last built).
+
+### Pictures and measurements
+
+`npm run shoot` builds the game, opens the TV in Edge on the real graphics
+card, has the computer drive the players to the moment asked for, and saves a
+picture with a `.json` beside it: the graphics card, draw calls, triangles,
+textures, shader programs, and frame times (median, 95th and 99th percentile)
+over five seconds of running with the frame rate uncapped.
+
+```sh
+npm run shoot                                                  # one player, ten seconds into Breakfast Bend
+npm run shoot -- --track garage --humans 4 --at 25 --out shots/garage-4p.png
+npm run shoot -- --humans 4 --throttle 4                       # also timed with the processor four times slower
+npm run shoot -- --mode podium --track bath --measure 0        # only the picture
+npm run shoot -- --phone --size 390x844                        # the player's phone, held upright
+```
+
+`--mode` is `race`, `lobby`, `intro`, `results`, `standings` or `podium`;
+`--camera shared` is the table-top view; `--help` lists the rest. The same
+options and `--seed` give the same race and the same moment, so two pictures
+can be compared before and after a change. `npx tsx scripts/shoot.ts …` skips
+the build, and `--url http://localhost:5174` uses a running `npm run dev`.
+`frameMs` is from one frame to the next, `cpuMs` the part of it spent in the
+game's own code. Time things with nothing else running: `machineBusyPercent`
+says how busy the whole processor was, and much above 20 the times are not to
+be trusted, the slowed-down ones least of all.
+
+`npm run loadtest` starts a server and fills ten rooms with phones sending 60
+inputs a second each, and reports how many reached their TV and how long the
+relay took (`--rooms`, `--phones`, `--rate`, `--seconds`).
+
+Every push runs the type check, unit tests, build, `npm audit` and the browser
+tests on GitHub (`.github/workflows/ci.yml`).

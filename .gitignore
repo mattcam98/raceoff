@@ -1,9 +1,11 @@
 node_modules/
 dist/
+sourcemaps/
 data/
 .env
 *.log
 test-results/
+shots/
 .scratch/
 
 # Claude Code agent worktrees: separate checkouts, never part of the project.
