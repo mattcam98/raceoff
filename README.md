@@ -200,5 +200,12 @@ files.
 ```sh
 npm test              # simulation and server tests, including full computer races on every track
 npm run typecheck
+npm run e2e           # builds, then plays it in a real browser: a TV and up to four phones (e2e/)
 npx tsx scripts/trackmap.ts garage out.png   # a track's compiled map with a computer race traced over it
 ```
+
+The browser tests start the built server on a free port with a throwaway data
+folder and drive it with the installed Microsoft Edge, drawing on the graphics
+card. CI uses Playwright's Chromium and draws in software; `E2E_SOFTWARE=1`
+does the same drawing locally. One file: `npx playwright test -c e2e split`
+(it runs whatever was last built).
