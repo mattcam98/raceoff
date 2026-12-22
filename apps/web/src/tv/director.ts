@@ -23,6 +23,8 @@ export type TvPhase = 'lobby' | 'intro' | 'race' | 'results' | 'standings' | 'po
 export interface SeriesRacer extends RacerSpec {
   points: number;
   lastPlace: number;
+  /** A computer drove for them in some race of this cup. */
+  helped?: boolean;
 }
 
 export interface DirectorState {
@@ -47,10 +49,15 @@ interface PadState {
   pressed: number;
   itemSeen: number;
   pendingItem: boolean;
-  at: number;
+  /** Seconds of racing since this phone last spoke. Its heartbeat is 120 ms. */
+  quiet: number;
 }
 
 const INTRO_SECONDS = 4.4;
+/** A phone quiet for this long stops steering, rather than holding its last input. */
+const QUIET_NEUTRAL = 0.5;
+/** And for this long: a computer drives its kart until it speaks again. */
+const QUIET_TAKEOVER = 3;
 /** How long the race runs on for the giants once every human is home, unless the computers finish first. */
 const GIANT_TIME = 30;
 const RESULTS_AUTO = 18;
@@ -88,6 +95,10 @@ export class Director {
   /** Development aid: computers drive the humans' karts too. */
   autopilot = false;
   private autoDrivers: (AiDriver | null)[] = [];
+  /** Players' karts a computer is driving now, because their phone has gone. */
+  private takenOver = new Set<number>();
+  /** Karts a computer drove for any part of this race: nobody gets a record for those. */
+  private helped = new Set<number>();
   /** The Giant's Hand: each giant's charges, by player id. */
   private giantCharge = new Map<string, number>();
   /** Race time until which a flicked racer's phone shows the flick. */
@@ -101,21 +112,25 @@ export class Director {
     private hud: Hud,
   ) {
     link.onInput = (i) => {
-      let p = this.pads.get(i.pid);
-      if (!p) {
-        p = { steer: 0, b: 0, pressed: 0, itemSeen: i.i, pendingItem: false, at: 0 };
-        this.pads.set(i.pid, p);
-      }
+      const known = this.pads.has(i.pid);
+      const p = this.pad(i.pid);
+      if (!known) p.itemSeen = i.i;
       p.steer = i.s / 100;
       p.pressed |= i.b & ~p.b;
       p.b = i.b;
       if (i.i > p.itemSeen) p.pendingItem = true;
       p.itemSeen = i.i;
-      p.at = performance.now();
+      p.quiet = 0;
     };
     link.onCommand = ({ cmd }) => this.command(cmd);
     link.onGiant = (move) => this.giantMove(move);
     view.onLayout = (rects) => this.hud.layout(rects);
+  }
+
+  private pad(pid: string): PadState {
+    let p = this.pads.get(pid);
+    if (!p) this.pads.set(pid, (p = { steer: 0, b: 0, pressed: 0, itemSeen: 0, pendingItem: false, quiet: 0 }));
+    return p;
   }
 
   // ---------------------------------------------------------------- React
@@ -179,7 +194,7 @@ export class Director {
     }
   }
 
-  /** A racer whose phone has dropped mid-race gets a sign on their view, so the room knows why they stopped. */
+  /** A racer whose phone has dropped mid-race gets a sign on their view, so the room knows why, and who is driving. */
   private markAway() {
     const race = this.race;
     if (!race || this.attract || !this.room) return;
@@ -187,7 +202,7 @@ export class Director {
       const pid = this.kartPid[i];
       if (!pid || k.cpu) return;
       const p = this.room!.players.find((q) => q.id === pid);
-      this.hud.setAway(i, !!p && !p.local && !p.connected);
+      this.hud.setAway(i, this.takenOver.has(i) ? 'COMPUTER DRIVING' : p && !p.local && !p.connected ? 'PHONE DISCONNECTED' : null);
     });
   }
 
@@ -258,6 +273,7 @@ export class Director {
     const id = this.lobbyTrack();
     this.attractTrack = id;
     this.attract = true;
+    this.kartPid = [];
     const track = getTrack(id);
     const used = new Set<string>();
     const racers: RacerSpec[] = CHARACTERS.map((c, i) => {
@@ -296,7 +312,7 @@ export class Director {
     const keep = new Map(this.series.map((r) => [r.id, r]));
     const out: SeriesRacer[] = humans.map((p: PlayerInfo) => ({
       id: p.id, name: p.name, character: p.character, body: p.body, cpu: false, slot: p.slot,
-      points: keep.get(p.id)?.points ?? 0, lastPlace: keep.get(p.id)?.lastPlace ?? 99,
+      points: keep.get(p.id)?.points ?? 0, lastPlace: keep.get(p.id)?.lastPlace ?? 99, helped: keep.get(p.id)?.helped,
     }));
     const taken = new Set(out.map((r) => r.character));
     const cpus = Math.max(0, s.racers - out.length);
@@ -332,7 +348,12 @@ export class Director {
     this.kartPid = this.race.karts.map((k) => (k.cpu ? null : k.id));
     const race = this.race;
     this.autoDrivers = race.karts.map((k) => (k.cpu ? null : new AiDriver(race, k, 'hard', rng(k.index + 1))));
-    for (const p of this.pads.values()) p.pendingItem = false;
+    for (const p of this.pads.values()) {
+      p.pendingItem = false;
+      p.quiet = 0;
+    }
+    this.takenOver.clear();
+    this.helped.clear();
     const humans = this.race.karts.filter((k) => !k.cpu).sort((a, b) => a.slot - b.slot).map((k) => k.index);
     this.view.setRace(this.race, humans, s.camera === 'shared' || humans.length === 0 ? 'shared' : 'split');
     this.view.setCamera('intro');
@@ -374,6 +395,7 @@ export class Director {
       const r = this.series.find((x) => x.id === k.id)!;
       const pts = GP_POINTS[k.place - 1] ?? 0;
       r.points += pts;
+      if (this.helped.has(k.index)) r.helped = true;
       r.lastPlace = k.place;
       return {
         id: k.id, name: k.name, character: k.character, cpu: k.cpu, place: k.place,
@@ -393,7 +415,8 @@ export class Director {
       play(bestHuman && bestHuman.place <= 3 ? 'win' : 'lose');
     }
     this.publish();
-    // Report the humans' race for the records; the server says what was broken.
+    // Report the humans' race for the records; the server says what was broken. A race a computer drove any part
+    // of is nobody's: no time, win or place in the Hall of Fame, and no cup from one.
     const s = this.settings!;
     const last = this.state.raceIndex === this.tracks.length - 1;
     const cupWinner = last && s.mode === 'gp' ? this.standings()[0] : null;
@@ -403,8 +426,8 @@ export class Director {
         // The race's own: the host may have changed the setting since it started.
         laps: race.laps,
         cc: s.cc,
-        results: results.filter((r) => !r.cpu).map((r) => ({ name: r.name, character: r.character as never, place: r.place, time: r.time, bestLap: r.bestLap })),
-        cupWinner: cupWinner && !cupWinner.cpu ? cupWinner.name : null,
+        results: results.filter((r) => !r.cpu && !this.helped.has(race.karts.find((k) => k.id === r.id)!.index)).map((r) => ({ name: r.name, character: r.character as never, place: r.place, time: r.time, bestLap: r.bestLap })),
+        cupWinner: cupWinner && !cupWinner.cpu && !this.series.find((r) => r.id === cupWinner.id)?.helped ? cupWinner.name : null,
       })
       .then((records) => {
         if (!records.length || this.state.phase !== 'results') return;
@@ -530,16 +553,23 @@ export class Director {
   }
 
   private collectInputs(race: Race): (KartInput | undefined)[] {
-    const now = performance.now();
-    return race.karts.map((_k, i) => {
+    return race.karts.map((k, i) => {
       const pid = this.kartPid[i];
       if (!pid) return undefined;
       if (this.autopilot && this.autoDrivers[i]) return this.autoDrivers[i]!.decide(STEP);
       const kb = this.keyboard.input(pid);
       if (kb) return kb;
-      const p = this.pads.get(pid);
-      // A phone that has gone quiet stops steering rather than holding its last input forever.
-      if (!p || now - p.at > 1500) return NO_INPUT;
+      const p = this.pad(pid);
+      p.quiet += STEP;
+      const takeover = p.quiet > QUIET_TAKEOVER && !k.finished && this.state.phase === 'race';
+      if (takeover !== this.takenOver.has(i)) this.setTakenOver(i, takeover);
+      if (takeover) {
+        if (race.time >= 0) this.helped.add(i);
+        p.pendingItem = false;
+        p.pressed = 0;
+        return this.autoDrivers[i]!.decide(STEP);
+      }
+      if (p.quiet > QUIET_NEUTRAL) return NO_INPUT;
       const item = p.pendingItem;
       p.pendingItem = false;
       const b = p.b | p.pressed;
@@ -556,6 +586,14 @@ export class Director {
         smart: (b & BTN.smart) !== 0,
       };
     });
+  }
+
+  /** A computer takes a player's kart, or the player has it back. */
+  private setTakenOver(kart: number, on: boolean) {
+    if (on) this.takenOver.add(kart);
+    else this.takenOver.delete(kart);
+    this.markAway();
+    if (!on && !this.race!.karts[kart].finished) this.hud.banner(kart, 'YOU HAVE THE WHEEL', 'good', 1400);
   }
 
   // ---------------------------------------------------------------- events
@@ -890,6 +928,7 @@ export class Director {
         place: k.place, racers: race.karts.length, lap: race.lapOf(k), laps: race.laps, item: k.rollT > 0 ? null : k.item,
         count: k.itemCount, rolling: k.rollT > 0, finished: k.finished, time: k.finishTime !== null ? k.finishTime * 1000 : null,
         charge: k.driftLevel, stage: race.time < 0 ? 'countdown' : k.finished ? 'done' : 'go', stunned: k.stunned, wrongWay: k.wrongWayT > 1,
+        auto: this.takenOver.has(k.index),
         incoming: falling ? falling.kind : race.time < this.flickedUntil[k.index] ? 'flick' : null,
         giant: giants.has(pid) ? this.giantHud(race, pid) : null,
       });

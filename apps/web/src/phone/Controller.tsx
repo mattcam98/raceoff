@@ -161,7 +161,7 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
     let latched = 0;
     const send = (beat: boolean) => {
       // In the background (another app, the screen off) the browser still runs this about once a second: send
-      // hands-off, so the kart coasts instead of driving on with the last steer and the gas held.
+      // hands-off once, then nothing, so the TV sees a phone that has gone and a computer takes the kart.
       if (document.hidden) {
         steer.current = 0;
         buttons.current = 0;
@@ -181,7 +181,7 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
       if (autoDrift) b |= BTN.autoDrift;
       if (smart) b |= BTN.smart;
       const key = `${s}|${b}|${items.current}`;
-      if (key !== last || (beat && now - lastAt > HEARTBEAT_MS)) {
+      if (key !== last || (beat && !document.hidden && now - lastAt > HEARTBEAT_MS)) {
         link.input(s, b, items.current);
         last = key;
         lastAt = now;
@@ -477,6 +477,11 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
       {hud?.wrongWay && (
         <div className="pad__banner pad__banner--warn">
           <Icon name="uturn" /> Wrong way!
+        </div>
+      )}
+      {hud?.auto && !finished && (
+        <div className="pad__banner pad__banner--warn" role="status">
+          A computer is driving. This race sets no records.
         </div>
       )}
       {hud?.incoming && !finished && (

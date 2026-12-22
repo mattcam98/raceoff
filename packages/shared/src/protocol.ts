@@ -147,6 +147,8 @@ export interface Hud {
   /** Spinning, flying or being put back on the track: input does nothing. */
   stunned: boolean;
   wrongWay: boolean;
+  /** A computer is driving, because this phone went quiet. It hands back at the next input. */
+  auto?: boolean;
   /** A giant has just picked this racer: what is coming (a warning), or 'flick' for a helping boost. */
   incoming?: GiantKind | null;
   /** Set for a player who is the giant now (finished, or not in this race). */
@@ -314,7 +316,7 @@ export const GameStatusSchema: z.ZodType<GameStatus> = z.object({
 const HudSchema: z.ZodType<Hud> = z.object({
   place: z.number(), racers: z.number(), lap: z.number(), laps: z.number(), item: ItemIdSchema.nullable(), count: z.number(),
   rolling: z.boolean(), finished: z.boolean(), time: timeOrNull, charge: z.number(), stage: z.enum(['countdown', 'go', 'done']),
-  stunned: z.boolean(), wrongWay: z.boolean(),
+  stunned: z.boolean(), wrongWay: z.boolean(), auto: z.boolean().optional(),
   incoming: z.enum(GIANT_KINDS).nullable().optional(),
   giant: z
     .object({
