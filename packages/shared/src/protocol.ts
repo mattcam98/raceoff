@@ -8,7 +8,7 @@
  * anything reads them.
  */
 import { z } from 'zod';
-import { BODIES, CHARACTERS, CUPS, ITEMS, MAX_PLAYERS, MAX_RACERS, TRACKS } from './roster';
+import { BODIES, CHARACTERS, CUPS, ITEMS, MAX_PLAYERS, MAX_RACERS, MAX_ROOM_PLAYERS, TRACKS } from './roster';
 
 export const ROOM_CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 export const ROOM_CODE_LENGTH = 4;
@@ -71,7 +71,10 @@ export const DEFAULT_SETTINGS: RoomSettings = {
 export interface PlayerInfo {
   id: string;
   name: string;
-  /** 0-3: their screen quarter, colour ring and controller label. */
+  /**
+   * 0-3: has a kart in the next race, and this is their screen quarter, colour ring and controller label.
+   * 4-7: on the bench for it. The server deals these out (`Room.arrange`).
+   */
   slot: number;
   character: string;
   body: string;
@@ -101,6 +104,8 @@ export interface Standing {
   name: string;
   character: string;
   cpu: boolean;
+  /** The player slot they raced in, or -1 for a computer. The room's own may have moved on to the next race. */
+  slot: number;
   place: number;
   /** Race time in ms, or null if they had not finished when the race ended. */
   time: number | null;
@@ -120,6 +125,8 @@ export interface GameStatus {
   /** Records broken in the race just run, for the phones to celebrate. */
   records: RecordNews[];
   paused: boolean;
+  /** In the lobby, once Start is pressed before everyone is ready: whole seconds until the race starts anyway. */
+  startIn?: number | null;
   /** Players with a kart in the race under way: anyone else joined too late for it. */
   racers: string[];
 }
@@ -147,6 +154,8 @@ export interface Hud {
   /** Spinning, flying or being put back on the track: input does nothing. */
   stunned: boolean;
   wrongWay: boolean;
+  /** A computer is driving, because this phone went quiet. It hands back at the next input. */
+  auto?: boolean;
   /** A giant has just picked this racer: what is coming (a warning), or 'flick' for a helping boost. */
   incoming?: GiantKind | null;
   /** Set for a player who is the giant now (finished, or not in this race). */
@@ -228,6 +237,18 @@ export interface RelayedInput extends Input {
   pid: string;
 }
 
+// ---------------------------------------------------------------- connection quality
+
+/** Once a second from each phone, to the TV and back. `rtt` is the round trip it measured last, in ms. */
+export const PingSchema = z.object({ n: z.number().int().min(0), rtt: z.number().min(0).max(60_000).nullable() });
+export type Ping = z.infer<typeof PingSchema>;
+/** The TV's answer, for one phone. */
+export const PongSchema = z.object({ pid: z.string().max(32), n: z.number().int().min(0) });
+export type Pong = z.infer<typeof PongSchema>;
+
+/** Bars of signal for a round trip in ms: 3 is good, 2 noticeable, 1 bad enough to spoil the steering. */
+export const signalBars = (rtt: number): 1 | 2 | 3 => (rtt < 80 ? 3 : rtt < 160 ? 2 : 1);
+
 // ---------------------------------------------------------------- records
 
 export interface RecordEntry {
@@ -303,18 +324,19 @@ export const GameStatusSchema: z.ZodType<GameStatus> = z.object({
   raceCount: z.number(),
   standings: z
     .array(z.object({
-      id: label, name: label, character: label, cpu: z.boolean(), place: z.number(), time: timeOrNull, bestLap: timeOrNull, points: z.number(), total: z.number(),
+      id: label, name: label, character: label, cpu: z.boolean(), slot: z.number(), place: z.number(), time: timeOrNull, bestLap: timeOrNull, points: z.number(), total: z.number(),
     }))
     .max(MAX_RACERS),
   records: z.array(z.object({ kind: z.enum(['lap', 'race']), track: label, name: label, time: z.number() })).max(MAX_RACERS),
   paused: z.boolean(),
+  startIn: timeOrNull.optional(),
   racers: z.array(label).max(MAX_PLAYERS),
 });
 
 const HudSchema: z.ZodType<Hud> = z.object({
   place: z.number(), racers: z.number(), lap: z.number(), laps: z.number(), item: ItemIdSchema.nullable(), count: z.number(),
   rolling: z.boolean(), finished: z.boolean(), time: timeOrNull, charge: z.number(), stage: z.enum(['countdown', 'go', 'done']),
-  stunned: z.boolean(), wrongWay: z.boolean(),
+  stunned: z.boolean(), wrongWay: z.boolean(), auto: z.boolean().optional(),
   incoming: z.enum(GIANT_KINDS).nullable().optional(),
   giant: z
     .object({
@@ -328,7 +350,7 @@ const HudSchema: z.ZodType<Hud> = z.object({
     .optional(),
 });
 /** Dashboards by player id, one message for every phone. */
-export const HudsSchema = z.record(label, HudSchema).refine((h) => Object.keys(h).length <= MAX_PLAYERS, 'too many dashboards');
+export const HudsSchema = z.record(label, HudSchema).refine((h) => Object.keys(h).length <= MAX_ROOM_PLAYERS, 'too many dashboards');
 
 // ---------------------------------------------------------------- handshakes and events
 
@@ -341,9 +363,12 @@ export type Handshake = z.infer<typeof HandshakeSchema>;
 export const PickSchema = z.object({ character: CharacterIdSchema, body: BodyIdSchema });
 export const NameSchema = z.string().trim().min(1).max(NAME_MAX);
 
-/** What a VIP phone can ask the TV to do between races. */
-export const MenuCommandSchema = z.enum(['start', 'next', 'again', 'lobby', 'skip', 'pause', 'resume']);
+/** What a VIP phone can ask the TV to do between races. `cancel` calls off a start that is counting down. */
+export const MenuCommandSchema = z.enum(['start', 'cancel', 'next', 'again', 'lobby', 'skip', 'pause', 'resume']);
 export type MenuCommand = z.infer<typeof MenuCommandSchema>;
+/** The screen a menu tap was made on. The TV ignores a tap meant for a screen that has gone. */
+export const CommandWhenSchema = z.object({ phase: z.enum(PHASES), raceIndex: z.number() }).optional();
+export type CommandWhen = z.infer<typeof CommandWhenSchema>;
 
 export interface Ack<T = undefined> {
   ok: boolean;
@@ -357,9 +382,11 @@ export interface ServerToClientEvents {
   /** To one phone. */
   hud: (hud: Hud) => void;
   haptic: (kind: HapticKind) => void;
+  pong: (n: number) => void;
   /** To the TV. */
+  ping: (ping: { pid: string; rtt: number | null; n: number }) => void;
   input: (input: RelayedInput) => void;
-  command: (cmd: { pid: string; cmd: MenuCommand }) => void;
+  command: (cmd: { pid: string; cmd: MenuCommand; when?: CommandWhen }) => void;
   giant: (move: GiantMove & { pid: string }) => void;
   bye: (reason: string) => void;
 }
@@ -370,6 +397,7 @@ export interface ClientToServerEvents {
   'tv:status': (status: GameStatus) => void;
   'tv:hud': (huds: Record<string, Hud>) => void;
   'tv:haptic': (msg: { pid: string; kind: HapticKind }) => void;
+  'tv:pong': (pong: Pong) => void;
   'tv:kick': (pid: string) => void;
   'tv:addLocal': (ack: (res: Ack<{ id: string }>) => void) => void;
   'tv:pick': (msg: { pid: string; character: string; body: string }) => void;
@@ -377,11 +405,14 @@ export interface ClientToServerEvents {
   'tv:report': (report: RaceReport, ack: (res: Ack<RecordNews[]>) => void) => void;
   // phone
   'p:input': (input: Input) => void;
+  'p:ping': (ping: Ping) => void;
   'p:pick': (pick: { character: string; body: string }) => void;
   'p:ready': (ready: boolean) => void;
   'p:settings': (patch: RoomSettingsPatch) => void;
-  'p:command': (cmd: MenuCommand) => void;
+  'p:command': (cmd: MenuCommand, when?: CommandWhen) => void;
   'p:rename': (name: string) => void;
+  /** The host only: take a player out of the room. */
+  'p:kick': (pid: string) => void;
   'p:giant': (move: GiantMove) => void;
   'p:leave': () => void;
 }
@@ -396,5 +427,6 @@ export interface JoinResponse {
   playerId: string;
 }
 
-export const PLAYER_COLORS = ['#ff4d6d', '#3d9bff', '#ffc233', '#3ddc84'] as const;
-export const PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4'] as const;
+/** By player slot: the four racers, then the bench (the sleeve of a bench player's giant hand). */
+export const PLAYER_COLORS = ['#ff4d6d', '#3d9bff', '#ffc233', '#3ddc84', '#b78bff', '#ff9248', '#4fd8e8', '#ff8fc7'] as const;
+export const PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4', 'Bench', 'Bench', 'Bench', 'Bench'] as const;

@@ -42,7 +42,7 @@ export function Home() {
   const host = (
     <div className="home-card home-card--host">
       <h2>Host on this screen</h2>
-      <p>Put this on the TV. Up to four players join with their phones; computers fill the grid.</p>
+      <p>Put this on the TV. Up to eight players join with their phones: four race at a time, and computers fill the grid.</p>
       <button className="btn btn--host btn--big" onClick={() => go('/tv')}>
         Start a room
       </button>

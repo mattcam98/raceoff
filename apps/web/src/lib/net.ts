@@ -5,8 +5,8 @@
  * phone) go to plain callbacks so they never cause a re-render on their own.
  */
 import {
-  IDLE_STATUS, type AdminStatus, type AdminView, type ClientToServerEvents, type ServerSettings, type CreateRoomResponse, type GameStatus, type HapticKind, type Hud, type JoinResponse,
-  type GiantKind, type GiantMove, type MenuCommand, type RelayedInput, type RoomView, type ServerToClientEvents,
+  IDLE_STATUS, signalBars, type AdminStatus, type AdminView, type ClientToServerEvents, type ServerSettings, type CreateRoomResponse, type GameStatus, type HapticKind, type Hud, type JoinResponse,
+  type CommandWhen, type GiantKind, type GiantMove, type MenuCommand, type RelayedInput, type RoomSettingsPatch, type RoomView, type ServerToClientEvents,
 } from '@raceoff/shared';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { io, type Socket } from 'socket.io-client';
@@ -19,13 +19,15 @@ export interface LinkSnapshot {
   reason: string | null;
   room: RoomView | null;
   game: GameStatus;
+  /** On a phone: the way to the TV and back is slow enough to spoil the steering. */
+  weak: boolean;
 }
 
 type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 abstract class Link {
   protected socket: AppSocket;
-  private snap: LinkSnapshot = { status: 'connecting', reason: null, room: null, game: IDLE_STATUS };
+  private snap: LinkSnapshot = { status: 'connecting', reason: null, room: null, game: IDLE_STATUS, weak: false };
   private listeners = new Set<() => void>();
   private retry: number | undefined;
   private closed = false;
@@ -104,14 +106,19 @@ abstract class Link {
 
 export class TvLink extends Link {
   onInput: (input: RelayedInput) => void = () => {};
-  onCommand: (cmd: { pid: string; cmd: MenuCommand }) => void = () => {};
+  onCommand: (cmd: { pid: string; cmd: MenuCommand; when?: CommandWhen }) => void = () => {};
   onGiant: (move: GiantMove & { pid: string }) => void = () => {};
+  onPing: (ping: { pid: string; rtt: number | null }) => void = () => {};
 
   constructor(code: string, key: string) {
     super({ role: 'tv', code, key });
     this.socket.on('input', (i) => this.onInput(i));
     this.socket.on('command', (c) => this.onCommand(c));
     this.socket.on('giant', (m) => this.onGiant(m));
+    this.socket.on('ping', ({ pid, n, rtt }) => {
+      this.socket.emit('tv:pong', { pid, n });
+      this.onPing({ pid, rtt });
+    });
   }
 
   settings = (patch: Parameters<ClientToServerEvents['tv:settings']>[0]) => this.socket.emit('tv:settings', patch);
@@ -138,6 +145,16 @@ export class PhoneLink extends Link {
   onHud: (hud: Hud) => void = () => {};
   onHaptic: (kind: HapticKind) => void = () => {};
   latestHud: Hud | null = null;
+  /**
+   * Choices made while offline: only the latest of each, sent once on reconnecting. Left to itself socket.io
+   * keeps every tap and replays them all.
+   */
+  private unsent = new Map<string, () => void>();
+  private unsentSettings: RoomSettingsPatch = {};
+  private pinger: number | undefined;
+  private ping = { n: 0, at: 0, answered: true };
+  /** The last few round trips to the TV, in ms. */
+  private trips: number[] = [];
 
   constructor(
     code: string,
@@ -150,6 +167,53 @@ export class PhoneLink extends Link {
       this.onHud(h);
     });
     this.socket.on('haptic', (k) => this.onHaptic(k));
+    this.socket.on('pong', (n) => {
+      if (n !== this.ping.n || this.ping.answered) return;
+      this.ping.answered = true;
+      this.trip(performance.now() - this.ping.at);
+    });
+    this.onConnect = () => {
+      this.trips = [];
+      this.ping.answered = true;
+      const late = [...this.unsent.values()];
+      this.unsent.clear();
+      for (const send of late) send();
+      this.unsentSettings = {};
+    };
+  }
+
+  override open() {
+    super.open();
+    window.clearInterval(this.pinger);
+    this.pinger = window.setInterval(() => this.sendPing(), 1000);
+  }
+
+  override close() {
+    window.clearInterval(this.pinger);
+    super.close();
+  }
+
+  private sendPing() {
+    // With no TV there is nobody to answer; in the background the timers run late and would measure themselves.
+    if (!this.socket.connected || document.hidden || this.getSnapshot().room?.tvConnected === false) {
+      this.ping.answered = true;
+      return;
+    }
+    const now = performance.now();
+    if (!this.ping.answered) this.trip(now - this.ping.at);
+    this.ping = { n: this.ping.n + 1, at: now, answered: false };
+    this.socket.volatile.emit('p:ping', { n: this.ping.n, rtt: this.rtt });
+  }
+
+  /** The middle one of the last three, so a single late answer is not taken for a bad connection. */
+  private get rtt(): number | null {
+    return [...this.trips].sort((a, b) => a - b)[this.trips.length >> 1] ?? null;
+  }
+
+  private trip(ms: number) {
+    this.trips = [...this.trips.slice(-2), Math.round(Math.min(ms, 60_000))];
+    const weak = this.trips.length === 3 && signalBars(this.rtt!) === 1;
+    if (weak !== this.getSnapshot().weak) this.set({ weak });
   }
 
   protected override statusChanged(game: GameStatus) {
@@ -160,13 +224,28 @@ export class PhoneLink extends Link {
   input = (s: number, b: number, i: number) => {
     if (this.socket.connected) this.socket.volatile.emit('p:input', { s, b, i });
   };
-  pick = (character: string, body: string) => this.socket.emit('p:pick', { character, body });
-  ready = (ready: boolean) => this.socket.emit('p:ready', ready);
-  settings = (patch: Parameters<ClientToServerEvents['p:settings']>[0]) => this.socket.emit('p:settings', patch);
-  command = (cmd: MenuCommand) => this.socket.emit('p:command', cmd);
-  rename = (name: string) => this.socket.emit('p:rename', name);
-  leave = () => this.socket.emit('p:leave');
-  giant = (kind: GiantKind, target: number) => this.socket.emit('p:giant', { kind, target });
+  private latest(what: string, send: () => void) {
+    if (this.socket.connected) send();
+    else this.unsent.set(what, send);
+  }
+  pick = (character: string, body: string) => this.latest('pick', () => this.socket.emit('p:pick', { character, body }));
+  ready = (ready: boolean) => this.latest('ready', () => this.socket.emit('p:ready', ready));
+  rename = (name: string) => this.latest('rename', () => this.socket.emit('p:rename', name));
+  /** The host only. */
+  kick = (pid: string) => this.latest(`kick ${pid}`, () => this.socket.emit('p:kick', pid));
+  leave = () => this.latest('leave', () => this.socket.emit('p:leave'));
+  settings = (patch: RoomSettingsPatch) => {
+    const all = this.socket.connected ? patch : (this.unsentSettings = { ...this.unsentSettings, ...patch });
+    this.latest('settings', () => this.socket.emit('p:settings', all));
+  };
+  // Only good at the moment they are made: dropped while offline. A menu tap also says which screen it was made on.
+  command = (cmd: MenuCommand) => {
+    const { phase, raceIndex } = this.getSnapshot().game;
+    if (this.socket.connected) this.socket.emit('p:command', cmd, { phase, raceIndex });
+  };
+  giant = (kind: GiantKind, target: number) => {
+    if (this.socket.connected) this.socket.emit('p:giant', { kind, target });
+  };
 }
 
 export function useLink<L extends Link>(link: L | null): LinkSnapshot | null {

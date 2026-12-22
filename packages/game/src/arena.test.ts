@@ -54,8 +54,19 @@ describe('arena', () => {
     const a = make(4, 1, 4);
     run(a, 120);
     expect(a.phase).toBe('over');
-    expect(a.time).toBeLessThanOrEqual(ARENA.limit + 2);
+    expect(a.time).toBeLessThanOrEqual(ARENA.limit + 0.1);
     expect(a.out.flat().length + a.alive.length).toBe(4);
+  });
+
+  it('gives time-up to the kart nearest the middle, alone', () => {
+    const a = make(3, 1, 3);
+    a.karts[0].place3(0, 0, 6, 0);
+    a.karts[1].place3(0, 0, -3, 0);
+    a.karts[2].place3(6, 0, 0, 0);
+    a.karts[2].z = 1;
+    run(a, 120);
+    expect(a.placeOf(1)).toBe(1);
+    expect(a.karts.filter((k) => a.placeOf(k.index) === 1)).toHaveLength(1);
   });
 
   it.each([2, 4, 8])('finishes with %i computers, always with a placed first', (n) => {

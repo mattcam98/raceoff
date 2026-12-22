@@ -208,6 +208,13 @@
   box-shadow: 0 0.1em 0 var(--race);
   animation: pop-in 500ms var(--spring) both;
 }
+/* Text added for the room to read is at least 26px on a 1080p TV: 1.3em there. */
+.join-sleep {
+  margin: 0;
+  font-size: 1.3em;
+  line-height: 1.2;
+  color: var(--text-dim);
+}
 
 /* ---- the four seats */
 .lobby__main {
@@ -334,6 +341,32 @@
   background: var(--mint);
   box-shadow: 0 0.15em 0 var(--mint-deep);
 }
+.signal {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.14em;
+  height: 1em;
+  margin-left: 0.3em;
+}
+.signal i {
+  width: 0.24em;
+  height: 100%;
+  border-radius: 0.1em;
+  background: currentColor;
+}
+.signal i:nth-child(1) {
+  height: 40%;
+}
+.signal i:nth-child(2) {
+  height: 70%;
+}
+.signal--1 i:nth-child(n + 2),
+.signal--2 i:nth-child(3) {
+  opacity: 0.25;
+}
+.signal--1 {
+  color: var(--race);
+}
 .seat__local {
   display: grid;
   gap: 0.4em;
@@ -408,6 +441,70 @@
 .seat__kick:hover {
   background: var(--race);
   color: #fff;
+}
+
+/* ---- more than four players: who races next, who waits (also on the results screens) */
+.next-up {
+  display: grid;
+  gap: 0.4em;
+  padding: 0.45em 0.8em;
+  border-radius: var(--radius);
+  background: var(--glass-strong);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.next-up p {
+  margin: 0;
+  font-size: 1.3em;
+  font-weight: 800;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25em 0.6em;
+}
+.next-up b {
+  color: var(--text-dim);
+}
+.next-up span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0 0.6em;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 2px var(--pc);
+}
+.next-up .is-away {
+  opacity: 0.6;
+}
+.next-up button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--text-dim);
+  font-size: 0.7em;
+  cursor: pointer;
+}
+.results__side .next-up {
+  align-self: flex-start;
+}
+.podium .next-up {
+  grid-row: 4;
+  margin-bottom: 0.8em;
+}
+
+/* ---- Start pressed before everyone is ready */
+.starting p {
+  margin: 0;
+  font-size: 1.4em;
+  font-weight: 700;
+}
+.starting b {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 8em;
+  line-height: 1;
+  color: var(--sun);
+  animation: pop-in 300ms var(--spring);
 }
 
 /* ---- settings */

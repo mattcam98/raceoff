@@ -112,8 +112,8 @@ export class Hud {
   private closingFlag: Flag;
   private feedEl: HTMLElement;
   private race: Race | null = null;
-  /** Karts whose phone has dropped: their view says so until it is back (`setAway`). */
-  private away = new Set<number>();
+  /** Karts whose phone has dropped: what their view says until it is back (`setAway`). */
+  private away = new Map<number, string>();
   visible = false;
 
   constructor(parent: HTMLElement) {
@@ -139,12 +139,12 @@ export class Hud {
   }
 
   /**
-   * Mark a kart's phone as gone (or back). While away, that kart's view shows a "PHONE DISCONNECTED" sign over
-   * every other banner, until this is called again with false or the kart finishes. Survives `layout`; cleared
-   * by `setRace`.
+   * Say that a kart's phone is gone, or (null) that it is back. While away, that kart's view shows `text` as a
+   * sign over every other banner, until this is called again with null or the kart finishes. Survives `layout`;
+   * cleared by `setRace`.
    */
-  setAway(kart: number, away: boolean) {
-    if (away) this.away.add(kart);
+  setAway(kart: number, text: string | null) {
+    if (text) this.away.set(kart, text);
     else this.away.delete(kart);
   }
 
@@ -509,8 +509,9 @@ export class Hud {
 
       const t = k.finished ? (k.finishTime ?? 0) : Math.max(0, race.time);
       p.time.set(formatTime(t * 1000));
-      if (this.away.has(p.kart) && !k.finished) {
-        p.bannerText.set('PHONE DISCONNECTED');
+      const away = this.away.get(p.kart);
+      if (away && !k.finished) {
+        p.bannerText.set(away);
         p.banner.set('warn');
       } else if (now > p.bannerUntil) {
         if (k.wrongWayT > 1 && !k.finished) {

@@ -5,8 +5,8 @@
  * through `subscribe` / `getState`.
  */
 import {
-  BODIES, BTN, CHARACTERS, characterById, cupTracks, GIANT_COST, GIANT_MAX_CHARGE, GIANT_RECHARGE, GP_POINTS, TRACKS, trackById,
-  type GameStatus, type GiantHud, type GiantMove, type HapticKind, type Hud as PhoneHud, type MenuCommand, type PlayerInfo, type RecordNews, type RoomSettings,
+  BODIES, BTN, CHARACTERS, characterById, cupTracks, GIANT_COST, GIANT_MAX_CHARGE, GIANT_RECHARGE, GP_POINTS, MAX_PLAYERS, TRACKS, trackById,
+  type GameStatus, type CommandWhen, type GiantHud, type GiantMove, type HapticKind, type Hud as PhoneHud, type MenuCommand, type PlayerInfo, type RecordNews, type RoomSettings,
   type RoomView, type Standing,
 } from '@raceoff/shared';
 import { AiDriver, getTrack, NO_INPUT, Race, rng, STEP, type KartInput, type RaceEvent, type RacerSpec } from '@raceoff/game';
@@ -23,6 +23,8 @@ export type TvPhase = 'lobby' | 'intro' | 'race' | 'results' | 'standings' | 'po
 export interface SeriesRacer extends RacerSpec {
   points: number;
   lastPlace: number;
+  /** A computer drove for them in some race of this cup. */
+  helped?: boolean;
 }
 
 export interface DirectorState {
@@ -38,6 +40,8 @@ export interface DirectorState {
   paused: boolean;
   /** Seconds until results move on by themselves. */
   autoIn: number | null;
+  /** Seconds until a race started before everyone was ready begins. */
+  startIn: number | null;
 }
 
 interface PadState {
@@ -47,13 +51,38 @@ interface PadState {
   pressed: number;
   itemSeen: number;
   pendingItem: boolean;
-  at: number;
+  /** Seconds of racing since this phone last spoke. Its heartbeat is 120 ms. */
+  quiet: number;
+  /** When it last spoke, by the clock, or null before it has. */
+  at: number | null;
+  /** Inputs counted since `from`, and the rate over the second before that. */
+  n: number;
+  from: number;
+  hz: number;
+}
+
+/** How one phone's connection is doing. */
+export interface PhoneNetwork {
+  /** Round trip from the phone to the TV and back, in ms; null when not heard lately. */
+  rttMs: number | null;
+  /** Inputs a second reaching the TV. */
+  hz: number;
+  /** Time since its last input, in ms. Phones only send inputs while they have a kart. */
+  ageMs: number | null;
 }
 
 const INTRO_SECONDS = 4.4;
+/** A phone quiet for this long stops steering, rather than holding its last input. */
+const QUIET_NEUTRAL = 0.5;
+/** And for this long: a computer drives its kart until it speaks again. */
+const QUIET_TAKEOVER = 3;
+/** Seconds a new menu screen ignores taps: the second of a double tap was meant for the screen before. */
+const TAP_GUARD = 0.6;
 /** How long the race runs on for the giants once every human is home, unless the computers finish first. */
 const GIANT_TIME = 30;
 const RESULTS_AUTO = 18;
+/** The wait when Start is pressed before everyone is ready. */
+const START_WAIT = 5;
 const ITEM_SOUNDS: Record<string, SoundName> = {
   ball: 'throw', ball3: 'throw', seeker: 'bee', oil: 'oil', bomb: 'bombThrow', plane: 'jet', shield: 'shield',
   nitro: 'nitro', nitro3: 'nitro', sugar: 'sugar', rocket: 'rocket',
@@ -61,7 +90,7 @@ const ITEM_SOUNDS: Record<string, SoundName> = {
 
 export class Director {
   private state: DirectorState = {
-    phase: 'lobby', track: 'breakfast', raceIndex: 0, raceCount: 1, results: [], standings: [], records: [], paused: false, autoIn: null,
+    phase: 'lobby', track: 'breakfast', raceIndex: 0, raceCount: 1, results: [], standings: [], records: [], paused: false, autoIn: null, startIn: null,
   };
   private listeners = new Set<() => void>();
   private room: RoomView | null = null;
@@ -72,10 +101,13 @@ export class Director {
   private settings: RoomSettings | null = null;
   private kartPid: (string | null)[] = [];
   private pads = new Map<string, PadState>();
+  /** Each phone's round trip to this TV, as it last reported it. */
+  private trips = new Map<string, { rtt: number | null; at: number }>();
   private keyboard = new KeyboardPads();
   private engines: (EngineVoice | null)[] = [];
   private driftLevels: number[] = [];
   private finalLapPlayed = false;
+  /** Seconds in this phase. */
   private phaseT = 0;
   private acc = 0;
   private last = 0;
@@ -83,11 +115,20 @@ export class Director {
   private hudSent = new Map<string, string>();
   private hudTimer = 0;
   private autoT = 0;
+  /** When that wait is over, by the clock: a TV that draws slowly still counts real seconds. */
+  private startAt = 0;
+  /** The host whose phone pressed Start: that counts as being ready. */
+  private starter: string | undefined;
   private attractTrack = '';
+  private attractTimer = 0;
   private running = false;
   /** Development aid: computers drive the humans' karts too. */
   autopilot = false;
   private autoDrivers: (AiDriver | null)[] = [];
+  /** Players' karts a computer is driving now, because their phone has gone. */
+  private takenOver = new Set<number>();
+  /** Karts a computer drove for any part of this race: nobody gets a record for those. */
+  private helped = new Set<number>();
   /** The Giant's Hand: each giant's charges, by player id. */
   private giantCharge = new Map<string, number>();
   /** Race time until which a flicked racer's phone shows the flick. */
@@ -101,21 +142,34 @@ export class Director {
     private hud: Hud,
   ) {
     link.onInput = (i) => {
-      let p = this.pads.get(i.pid);
-      if (!p) {
-        p = { steer: 0, b: 0, pressed: 0, itemSeen: i.i, pendingItem: false, at: 0 };
-        this.pads.set(i.pid, p);
-      }
+      const known = this.pads.has(i.pid);
+      const p = this.pad(i.pid);
+      if (!known) p.itemSeen = i.i;
       p.steer = i.s / 100;
       p.pressed |= i.b & ~p.b;
       p.b = i.b;
       if (i.i > p.itemSeen) p.pendingItem = true;
       p.itemSeen = i.i;
-      p.at = performance.now();
+      p.quiet = 0;
+      const now = performance.now();
+      p.at = now;
+      p.n++;
+      if (now - p.from >= 1000) {
+        p.hz = (p.n * 1000) / (now - p.from);
+        p.n = 0;
+        p.from = now;
+      }
     };
-    link.onCommand = ({ cmd }) => this.command(cmd);
+    link.onPing = ({ pid, rtt }) => this.trips.set(pid, { rtt, at: performance.now() });
+    link.onCommand = ({ pid, cmd, when }) => this.tap(cmd, when, pid);
     link.onGiant = (move) => this.giantMove(move);
     view.onLayout = (rects) => this.hud.layout(rects);
+  }
+
+  private pad(pid: string): PadState {
+    let p = this.pads.get(pid);
+    if (!p) this.pads.set(pid, (p = { steer: 0, b: 0, pressed: 0, itemSeen: 0, pendingItem: false, quiet: 0, at: null, n: 0, from: 0, hz: 0 }));
+    return p;
   }
 
   // ---------------------------------------------------------------- React
@@ -126,6 +180,7 @@ export class Director {
   };
   getState = () => this.state;
   private set(patch: Partial<DirectorState>) {
+    if (patch.phase && patch.phase !== this.state.phase) this.phaseT = 0;
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((fn) => fn());
   }
@@ -169,17 +224,27 @@ export class Director {
     for (const p of room.players) {
       if (p.connected && !prev?.players.find((q) => q.id === p.id)?.connected) this.hudSent.delete(p.id);
     }
+    for (const id of this.pads.keys()) if (!room.players.some((p) => p.id === id)) this.pads.delete(id);
+    for (const id of this.trips.keys()) if (!room.players.some((p) => p.id === id)) this.trips.delete(id);
     this.keyboard.setPlayers(room.players.filter((p) => p.local).map((p) => p.id));
     this.markAway();
+    // Everyone has gone home.
+    if (!room.players.length && this.state.phase !== 'lobby') return this.toLobby();
+    if (this.state.startIn !== null && !this.waitingFor().length) this.startSeries();
     // New arrivals get a little pop.
     if (prev && room.players.length > prev.players.length && this.state.phase === 'lobby') play('join');
     if (this.state.phase === 'lobby' && this.attract) {
-      const want = this.lobbyTrack();
-      if (want !== this.attractTrack) this.startAttract();
+      // Someone flicking through the tracks: build only the one they settle on.
+      clearTimeout(this.attractTimer);
+      if (this.lobbyTrack() !== this.attractTrack) {
+        this.attractTimer = window.setTimeout(() => {
+          if (this.running && this.attract && this.state.phase === 'lobby' && this.lobbyTrack() !== this.attractTrack) this.startAttract();
+        }, 300);
+      }
     }
   }
 
-  /** A racer whose phone has dropped mid-race gets a sign on their view, so the room knows why they stopped. */
+  /** A racer whose phone has dropped mid-race gets a sign on their view, so the room knows why, and who is driving. */
   private markAway() {
     const race = this.race;
     if (!race || this.attract || !this.room) return;
@@ -187,7 +252,7 @@ export class Director {
       const pid = this.kartPid[i];
       if (!pid || k.cpu) return;
       const p = this.room!.players.find((q) => q.id === pid);
-      this.hud.setAway(i, !!p && !p.local && !p.connected);
+      this.hud.setAway(i, this.takenOver.has(i) ? 'COMPUTER DRIVING' : p && !p.local && !p.connected ? 'PHONE DISCONNECTED' : null);
     });
   }
 
@@ -200,7 +265,16 @@ export class Director {
 
   // ---------------------------------------------------------------- commands
 
-  command(cmd: MenuCommand) {
+  /** A menu button, pressed on the TV or (saying on which screen) on the host's phone. */
+  tap(cmd: MenuCommand, when?: CommandWhen, pid?: string) {
+    const { phase, raceIndex } = this.state;
+    // Pausing and resuming mean the same wherever they arrive.
+    if (cmd !== 'pause' && cmd !== 'resume' && when && (when.phase !== phase || when.raceIndex !== raceIndex)) return;
+    if ((phase === 'results' || phase === 'standings' || phase === 'podium') && this.phaseT < TAP_GUARD) return;
+    this.command(cmd, pid);
+  }
+
+  command(cmd: MenuCommand, pid?: string) {
     const phase = this.state.phase;
     if (cmd === 'pause' && (phase === 'race' || phase === 'intro')) return this.setPaused(true);
     if (cmd === 'resume') return this.setPaused(false);
@@ -214,7 +288,11 @@ export class Director {
     }
     switch (phase) {
       case 'lobby':
-        if (cmd === 'start') this.startSeries();
+        if (cmd === 'start' && this.state.startIn === null) {
+          this.starter = pid;
+          if (this.waitingFor().length) this.countDown(START_WAIT);
+          else this.startSeries();
+        } else if (cmd === 'cancel') this.countDown(null);
         break;
       case 'intro':
         if (cmd === 'skip' || cmd === 'next') this.phaseT = INTRO_SECONDS;
@@ -247,6 +325,19 @@ export class Director {
     this.publish();
   }
 
+  /** Racers who are here but not ready. Nobody waits for a phone that is asleep, or for the bench. */
+  waitingFor(): PlayerInfo[] {
+    return this.racers().filter((p) => p.connected && !p.ready && p.id !== this.starter);
+  }
+
+  private countDown(startIn: number | null) {
+    if (startIn === this.state.startIn) return;
+    if (this.state.startIn === null) this.startAt = performance.now() + START_WAIT * 1000;
+    this.set({ startIn });
+    play(startIn === null ? 'back' : 'count');
+    this.publish();
+  }
+
   /** Can the race start? At least one player, everyone on a phone connected. */
   canStart(): boolean {
     return !!this.room && this.room.players.length > 0;
@@ -258,6 +349,7 @@ export class Director {
     const id = this.lobbyTrack();
     this.attractTrack = id;
     this.attract = true;
+    this.kartPid = [];
     const track = getTrack(id);
     const used = new Set<string>();
     const racers: RacerSpec[] = CHARACTERS.map((c, i) => {
@@ -283,34 +375,46 @@ export class Director {
     this.settings = s;
     this.tracks = s.mode === 'gp' ? cupTracks(s.cup).map((t) => t.id) : [s.track === 'random' ? TRACKS[Math.floor(Math.random() * TRACKS.length)].id : s.track];
     this.series = [];
-    this.set({ raceIndex: 0, raceCount: this.tracks.length, results: [], standings: [], records: [] });
+    this.set({ raceIndex: 0, raceCount: this.tracks.length, results: [], standings: [], records: [], startIn: null });
     play('start');
     this.beginRace();
   }
 
-  /** Humans from the room, then computers to fill the grid, each with their running points. */
+  /** The players with a kart in the next race: the room's first four slots. The rest are on the bench. */
+  private racers(): PlayerInfo[] {
+    return (this.room?.players ?? []).filter((p) => p.slot < MAX_PLAYERS).sort((a, b) => a.slot - b.slot);
+  }
+
+  /** Those players, then computers to fill the grid, each with their running points. */
   private lineup(): SeriesRacer[] {
-    const room = this.room!;
     const s = this.settings!;
-    const humans = room.players.slice().sort((a, b) => a.slot - b.slot);
+    const humans = this.racers();
     const keep = new Map(this.series.map((r) => [r.id, r]));
     const out: SeriesRacer[] = humans.map((p: PlayerInfo) => ({
       id: p.id, name: p.name, character: p.character, body: p.body, cpu: false, slot: p.slot,
-      points: keep.get(p.id)?.points ?? 0, lastPlace: keep.get(p.id)?.lastPlace ?? 99,
+      points: keep.get(p.id)?.points ?? 0, lastPlace: keep.get(p.id)?.lastPlace ?? 99, helped: keep.get(p.id)?.helped,
     }));
     const taken = new Set(out.map((r) => r.character));
     const cpus = Math.max(0, s.racers - out.length);
+    // Keep the same computer racers from race to race in a cup. A player who has left it becomes one of them, with
+    // the character and points they had.
+    const old = this.series.filter((r) => (r.cpu || !humans.some((p) => p.id === r.id)) && !taken.has(r.character)).slice(0, cpus);
+    for (const r of old) taken.add(r.character);
     const pool = shuffle(CHARACTERS.filter((c) => !taken.has(c.id)).map((c) => c.id));
-    // Keep the same computer racers from race to race in a cup.
-    const oldCpus = this.series.filter((r) => r.cpu && !taken.has(r.character));
+    const ids = new Set(this.series.map((r) => r.id));
+    const newId = () => {
+      let n = 0;
+      while (ids.has(`cpu:${n}`)) n++;
+      ids.add(`cpu:${n}`);
+      return `cpu:${n}`;
+    };
     for (let i = 0; i < cpus; i++) {
-      const old = oldCpus[i];
-      if (old) {
-        out.push({ ...old });
+      if (old[i]) {
+        out.push(old[i].cpu ? { ...old[i] } : { ...old[i], id: newId(), name: characterById(old[i].character).name, cpu: true, slot: -1 });
         continue;
       }
       const ch = pool[i % pool.length] ?? CHARACTERS[i % CHARACTERS.length].id;
-      out.push({ id: `cpu:${i}`, name: characterById(ch).name, character: ch, body: BODIES[(i * 7 + 1) % BODIES.length].id, cpu: true, slot: -1, points: 0, lastPlace: 99 });
+      out.push({ id: newId(), name: characterById(ch).name, character: ch, body: BODIES[(i * 7 + 1) % BODIES.length].id, cpu: true, slot: -1, points: 0, lastPlace: 99 });
     }
     return out;
   }
@@ -332,7 +436,12 @@ export class Director {
     this.kartPid = this.race.karts.map((k) => (k.cpu ? null : k.id));
     const race = this.race;
     this.autoDrivers = race.karts.map((k) => (k.cpu ? null : new AiDriver(race, k, 'hard', rng(k.index + 1))));
-    for (const p of this.pads.values()) p.pendingItem = false;
+    for (const p of this.pads.values()) {
+      p.pendingItem = false;
+      p.quiet = 0;
+    }
+    this.takenOver.clear();
+    this.helped.clear();
     const humans = this.race.karts.filter((k) => !k.cpu).sort((a, b) => a.slot - b.slot).map((k) => k.index);
     this.view.setRace(this.race, humans, s.camera === 'shared' || humans.length === 0 ? 'shared' : 'split');
     this.view.setCamera('intro');
@@ -354,7 +463,8 @@ export class Director {
 
   private restartRace() {
     if (!this.settings || !this.tracks.length) return;
-    // Points from a race thrown away are not kept.
+    // Points from a race thrown away are not kept. Nor are single races' running totals once the bench rotates.
+    if (this.tracks.length === 1 && this.room!.players.length > MAX_PLAYERS) this.series = [];
     this.beginRace();
   }
 
@@ -374,9 +484,10 @@ export class Director {
       const r = this.series.find((x) => x.id === k.id)!;
       const pts = GP_POINTS[k.place - 1] ?? 0;
       r.points += pts;
+      if (this.helped.has(k.index)) r.helped = true;
       r.lastPlace = k.place;
       return {
-        id: k.id, name: k.name, character: k.character, cpu: k.cpu, place: k.place,
+        id: k.id, name: k.name, character: k.character, cpu: k.cpu, slot: k.slot, place: k.place,
         time: k.finishTime !== null ? k.finishTime * 1000 : null, bestLap: k.bestLap !== null ? k.bestLap * 1000 : null,
         points: pts, total: r.points,
       };
@@ -393,7 +504,8 @@ export class Director {
       play(bestHuman && bestHuman.place <= 3 ? 'win' : 'lose');
     }
     this.publish();
-    // Report the humans' race for the records; the server says what was broken.
+    // Report the humans' race for the records; the server says what was broken. A race a computer drove any part
+    // of is nobody's: no time, win or place in the Hall of Fame, and no cup from one.
     const s = this.settings!;
     const last = this.state.raceIndex === this.tracks.length - 1;
     const cupWinner = last && s.mode === 'gp' ? this.standings()[0] : null;
@@ -403,8 +515,8 @@ export class Director {
         // The race's own: the host may have changed the setting since it started.
         laps: race.laps,
         cc: s.cc,
-        results: results.filter((r) => !r.cpu).map((r) => ({ name: r.name, character: r.character as never, place: r.place, time: r.time, bestLap: r.bestLap })),
-        cupWinner: cupWinner && !cupWinner.cpu ? cupWinner.name : null,
+        results: results.filter((r) => !r.cpu && !this.helped.has(race.karts.find((k) => k.id === r.id)!.index)).map((r) => ({ name: r.name, character: r.character as never, place: r.place, time: r.time, bestLap: r.bestLap })),
+        cupWinner: cupWinner && !cupWinner.cpu && !this.series.find((r) => r.id === cupWinner.id)?.helped ? cupWinner.name : null,
       })
       .then((records) => {
         if (!records.length || this.state.phase !== 'results') return;
@@ -417,7 +529,7 @@ export class Director {
   private standings(): Standing[] {
     return [...this.series]
       .sort((a, b) => b.points - a.points || a.lastPlace - b.lastPlace)
-      .map((r, i) => ({ id: r.id, name: r.name, character: r.character, cpu: r.cpu, place: i + 1, time: null, bestLap: null, points: 0, total: r.points }));
+      .map((r, i) => ({ id: r.id, name: r.name, character: r.character, cpu: r.cpu, slot: r.slot, place: i + 1, time: null, bestLap: null, points: 0, total: r.points }));
   }
 
   private afterResults() {
@@ -457,7 +569,7 @@ export class Director {
   toLobby() {
     this.stopEngines();
     this.series = [];
-    this.set({ phase: 'lobby', raceIndex: 0, results: [], standings: [], records: [], paused: false, autoIn: null });
+    this.set({ phase: 'lobby', raceIndex: 0, results: [], standings: [], records: [], paused: false, autoIn: null, startIn: null });
     this.startAttract();
     this.publish();
   }
@@ -467,7 +579,7 @@ export class Director {
     const st = this.state;
     const status: GameStatus = {
       phase: st.phase, track: st.phase === 'lobby' ? null : st.track, raceIndex: st.raceIndex, raceCount: st.raceCount,
-      standings: st.phase === 'results' ? st.results : st.standings, records: st.records, paused: st.paused,
+      standings: st.phase === 'results' ? st.results : st.standings, records: st.records, paused: st.paused, startIn: st.startIn,
       racers: st.phase === 'lobby' ? [] : this.series.filter((r) => !r.cpu).map((r) => r.id),
     };
     this.link.status(status);
@@ -485,9 +597,12 @@ export class Director {
     const paused = this.state.paused || this.view.lost;
 
     if (race && !paused) {
-      if (phase === 'intro') {
-        this.phaseT += dt;
-        if (this.phaseT >= INTRO_SECONDS) this.toRace();
+      this.phaseT += dt;
+      if (phase === 'intro' && this.phaseT >= INTRO_SECONDS) this.toRace();
+      if (this.state.startIn !== null) {
+        const left = (this.startAt - now) / 1000;
+        if (left <= 0) return this.startSeries();
+        this.countDown(Math.min(START_WAIT, Math.ceil(left)));
       }
       const stepping = phase === 'lobby' || phase === 'race' || phase === 'results' || phase === 'standings';
       if (stepping) {
@@ -531,16 +646,24 @@ export class Director {
   }
 
   private collectInputs(race: Race): (KartInput | undefined)[] {
-    const now = performance.now();
-    return race.karts.map((_k, i) => {
+    return race.karts.map((k, i) => {
       const pid = this.kartPid[i];
       if (!pid) return undefined;
       if (this.autopilot && this.autoDrivers[i]) return this.autoDrivers[i]!.decide(STEP);
       const kb = this.keyboard.input(pid);
       if (kb) return kb;
-      const p = this.pads.get(pid);
-      // A phone that has gone quiet stops steering rather than holding its last input forever.
-      if (!p || now - p.at > 1500) return NO_INPUT;
+      const p = this.pad(pid);
+      p.quiet += STEP;
+      // Someone who has left the room is not coming back: no need to wait.
+      const takeover = (p.quiet > QUIET_TAKEOVER || !this.room!.players.some((q) => q.id === pid)) && !k.finished && this.state.phase === 'race';
+      if (takeover !== this.takenOver.has(i)) this.setTakenOver(i, takeover);
+      if (takeover) {
+        if (race.time >= 0) this.helped.add(i);
+        p.pendingItem = false;
+        p.pressed = 0;
+        return this.autoDrivers[i]!.decide(STEP);
+      }
+      if (p.quiet > QUIET_NEUTRAL) return NO_INPUT;
       const item = p.pendingItem;
       p.pendingItem = false;
       const b = p.b | p.pressed;
@@ -557,6 +680,14 @@ export class Director {
         smart: (b & BTN.smart) !== 0,
       };
     });
+  }
+
+  /** A computer takes a player's kart, or the player has it back. */
+  private setTakenOver(kart: number, on: boolean) {
+    if (on) this.takenOver.add(kart);
+    else this.takenOver.delete(kart);
+    this.markAway();
+    if (!on && !this.race!.karts[kart].finished) this.hud.banner(kart, 'YOU HAVE THE WHEEL', 'good', 1400);
   }
 
   // ---------------------------------------------------------------- events
@@ -891,6 +1022,7 @@ export class Director {
         place: k.place, racers: race.karts.length, lap: race.lapOf(k), laps: race.laps, item: k.rollT > 0 ? null : k.item,
         count: k.itemCount, rolling: k.rollT > 0, finished: k.finished, time: k.finishTime !== null ? k.finishTime * 1000 : null,
         charge: k.driftLevel, stage: race.time < 0 ? 'countdown' : k.finished ? 'done' : 'go', stunned: k.stunned, wrongWay: k.wrongWayT > 1,
+        auto: this.takenOver.has(k.index),
         incoming: falling ? falling.kind : race.time < this.flickedUntil[k.index] ? 'flick' : null,
         giant: giants.has(pid) ? this.giantHud(race, pid) : null,
       });
@@ -910,6 +1042,17 @@ export class Director {
 
   get currentRace() {
     return this.race;
+  }
+
+  /** Every phone's connection now, by player id. */
+  network(): Record<string, PhoneNetwork> {
+    const now = performance.now();
+    return Object.fromEntries((this.room?.players ?? []).filter((p) => !p.local).map(({ id }): [string, PhoneNetwork] => {
+      const trip = this.trips.get(id);
+      const pad = this.pads.get(id);
+      const ageMs = pad?.at != null ? Math.round(now - pad.at) : null;
+      return [id, { rttMs: trip && now - trip.at < 3500 ? trip.rtt : null, hz: ageMs !== null && ageMs < 1000 ? Math.round(pad!.hz) : 0, ageMs }];
+    }));
   }
 
   /** The human karts as the race sees them, for measuring in a browser (window.__RACEOFF_DIAG__). */

@@ -1,5 +1,5 @@
 /**
- * One room: a TV, up to four players, and the settings they race with.
+ * One room: a TV, up to eight players (four race, the rest wait on the bench), and the settings they race with.
  *
  * The TV runs the race itself; the room is the switchboard. It owns who is in
  * the room and what they picked, relays phone inputs to the TV as fast as they
@@ -7,8 +7,8 @@
  * only ever speak for its own player, and only the VIP can change settings.
  */
 import {
-  BodyIdSchema, CharacterIdSchema, CHARACTERS, GameStatusSchema, GiantMoveSchema, HAPTIC_KINDS, HudsSchema, IDLE_STATUS, InputSchema, MAX_PLAYERS,
-  MenuCommandSchema, NameSchema, PickSchema, RaceReportSchema, RoomSettingsPatchSchema, RoomSettingsSchema,
+  BodyIdSchema, CharacterIdSchema, CHARACTERS, CommandWhenSchema, GameStatusSchema, GiantMoveSchema, HAPTIC_KINDS, HudsSchema, IDLE_STATUS, InputSchema, MAX_PLAYERS, MAX_ROOM_PLAYERS,
+  MenuCommandSchema, NameSchema, PickSchema, PingSchema, PongSchema, RaceReportSchema, RoomSettingsPatchSchema, RoomSettingsSchema,
   type ClientToServerEvents, type GameStatus, type LiveRoomView, type PlayerInfo, type RoomSettings, type RoomView, type ServerToClientEvents,
 } from '@raceoff/shared';
 import type { Server, Socket } from 'socket.io';
@@ -30,7 +30,15 @@ interface Seat {
   tokenHash: string;
   socket: AppSocket | null;
   joinedAt: number;
+  /** When their phone dropped, or they joined without one connected yet. */
+  goneAt: number;
+  /** Fair turns: the round this player last raced in, and how many races they have had. */
+  lastRound: number;
+  races: number;
 }
+
+/** A phone gone this long gives up its place in the lobby: to the bench, or in a full room to a newcomer. */
+const AWAY_MS = 60_000;
 
 /**
  * What survives a server restart: everything but the sockets and the race, which the TV starts again from its
@@ -42,11 +50,14 @@ export const RoomSnapshotSchema = z.object({
   settings: z.unknown(),
   seats: z.array(z.object({
     info: z.object({
-      id: z.string(), name: z.string(), slot: z.number().int().min(0).max(MAX_PLAYERS - 1), character: z.string(), body: z.string(),
+      id: z.string(), name: z.string(), slot: z.number().int().min(0).max(MAX_ROOM_PLAYERS - 1), character: z.string(), body: z.string(),
       ready: z.boolean(), connected: z.boolean(), local: z.boolean(),
     }),
     tokenHash: z.string(),
     joinedAt: z.number(),
+    // Added with the bench: rooms saved without them start everyone level.
+    lastRound: z.number().default(0),
+    races: z.number().default(0),
   })),
   localCount: z.number(),
   createdAt: z.number().optional(),
@@ -61,6 +72,8 @@ export class Room {
   private status: GameStatus = IDLE_STATUS;
   private pending = false;
   private localCount = 0;
+  /** Who raced in a cup or race whose turn has not been counted yet. */
+  private raced: string[] | null = null;
   /** Names of the players when the race under way began; null once its result is in. One report per race. */
   private racing: Set<string> | null = null;
   /** Whether a TV has ever attached: a room nobody opened on a TV expires much sooner. */
@@ -105,7 +118,7 @@ export class Room {
     return {
       code: this.code, keyHash: this.keyHash, settings: this.settings, localCount: this.localCount,
       createdAt: this.createdAt, updatedAt: this.updatedAt,
-      seats: [...this.seats.values()].map((s) => ({ info: s.info, tokenHash: s.tokenHash, joinedAt: s.joinedAt })),
+      seats: [...this.seats.values()].map((s) => ({ info: s.info, tokenHash: s.tokenHash, joinedAt: s.joinedAt, lastRound: s.lastRound, races: s.races })),
     };
   }
 
@@ -122,7 +135,7 @@ export class Room {
     room.createdAt = snap.createdAt ?? snap.updatedAt;
     room.updatedAt = snap.updatedAt;
     room.tvSeenAt = Date.now();
-    for (const s of snap.seats) room.seats.set(s.info.id, { info: { ...s.info, connected: s.info.local }, tokenHash: s.tokenHash, socket: null, joinedAt: s.joinedAt });
+    for (const s of snap.seats) room.seats.set(s.info.id, { ...s, info: { ...s.info, connected: s.info.local }, socket: null, goneAt: Date.now() });
     return room;
   }
 
@@ -141,10 +154,42 @@ export class Room {
 
   // ---------------------------------------------------------------- roster
 
-  private freeSlot(): number {
-    const used = new Set([...this.seats.values()].map((s) => s.info.slot));
-    for (let i = 0; i < MAX_PLAYERS; i++) if (!used.has(i)) return i;
-    return -1;
+  /** A phone gone long enough, in the lobby, to give up its place. During a race it may still come back to it. */
+  private asleep(s: Seat) {
+    return this.status.phase === 'lobby' && !s.info.connected && Date.now() - s.goneAt > AWAY_MS;
+  }
+
+  /**
+   * Deal out the slots: 0 to 3 race next, the rest are the bench. Racers keep their own unless `rotate` is set
+   * (a cup or single race is over): then whoever has waited longest races next, and of those who have just raced,
+   * the ones with fewest races stay. With at most four on the bench, nobody ever sits out twice running.
+   */
+  private arrange(rotate = false) {
+    const last = (s: Seat) => (rotate ? !s.info.connected : this.asleep(s));
+    const waiting = (s: Seat) => rotate || s.info.slot >= MAX_PLAYERS;
+    const order = [...this.seats.values()].sort(
+      (a, b) =>
+        Number(last(a)) - Number(last(b)) || Number(waiting(a)) - Number(waiting(b)) ||
+        (waiting(a) ? Number(b.info.connected) - Number(a.info.connected) || a.lastRound - b.lastRound || a.races - b.races : 0) || a.joinedAt - b.joinedAt,
+    );
+    const racing = order.slice(0, MAX_PLAYERS);
+    const kept = new Set(racing.map((s) => s.info.slot));
+    const free = Array.from({ length: MAX_PLAYERS }, (_, i) => i).filter((i) => !kept.has(i));
+    for (const s of racing) if (s.info.slot >= MAX_PLAYERS) s.info.slot = free.shift()!;
+    order.slice(MAX_PLAYERS).forEach((s, i) => (s.info.slot = MAX_PLAYERS + i));
+  }
+
+  /** A cup or single race is over: count everyone's turn and call up the bench. */
+  private endTurn() {
+    const round = 1 + Math.max(0, ...[...this.seats.values()].map((s) => s.lastRound));
+    for (const id of this.raced ?? []) {
+      const s = this.seats.get(id);
+      if (!s) continue;
+      s.lastRound = round;
+      s.races++;
+    }
+    this.raced = null;
+    this.arrange(true);
   }
 
   private uniqueName(name: string, except?: string): string {
@@ -166,19 +211,28 @@ export class Room {
   join(rawName: string, local = false): { token: string; playerId: string } | { error: string } {
     const parsed = NameSchema.safeParse(rawName);
     if (!parsed.success) return { error: 'Pick a name of 1 to 12 letters.' };
-    const slot = this.freeSlot();
-    if (slot < 0) return { error: 'This room is full: four players are already in.' };
+    if (this.seats.size >= MAX_ROOM_PLAYERS) {
+      const gone = [...this.seats.values()].filter((s) => this.asleep(s)).sort((a, b) => a.goneAt - b.goneAt)[0];
+      if (!gone) return { error: 'This room is full: eight players are already in.' };
+      this.remove(gone.info.id, 'kicked');
+    }
     const id = randomId(6);
+    // Behind anyone already waiting, and level with whoever has raced least, so nobody has to catch up.
+    const others = [...this.seats.values()];
+    const turns = { lastRound: Math.max(0, ...others.map((s) => s.lastRound)), races: others.length ? Math.min(...others.map((s) => s.races)) : 0 };
     const token = randomToken();
     this.seats.set(id, {
       info: {
-        id, name: this.uniqueName(parsed.data), slot, character: this.freeCharacter(), body: 'racer',
+        id, name: this.uniqueName(parsed.data), slot: MAX_ROOM_PLAYERS, character: this.freeCharacter(), body: 'racer',
         ready: false, connected: local, local,
       },
       tokenHash: sha256(token),
       socket: null,
       joinedAt: Date.now(),
+      goneAt: Date.now(),
+      ...turns,
     });
+    this.arrange();
     this.touch();
     this.broadcastRoom();
     log.info('player joined', { code: this.code, id, local });
@@ -193,6 +247,7 @@ export class Room {
       seat.socket.emit('bye', reason);
       seat.socket.disconnect(true);
     }
+    this.arrange();
     this.touch();
     this.broadcastRoom();
   }
@@ -240,11 +295,21 @@ export class Room {
       if (!parsed.success) return;
       const status = parsed.data;
       if (status.phase === 'race' && this.status.phase !== 'race') this.racing = new Set([...this.seats.values()].map((s) => s.info.name));
+      if (status.phase === 'results' && this.status.phase === 'race') this.raced = status.racers;
+      const arrived = status.phase !== this.status.phase;
       this.status = status;
+      // The line-up holds for a whole cup, so its points mean something. A cup abandoned part way still counts.
+      if (this.raced && (status.phase === 'lobby' || status.raceIndex + 1 >= status.raceCount)) {
+        this.endTurn();
+        this.broadcastRoom();
+      } else if (status.phase === 'lobby') {
+        this.arrange();
+        this.broadcastRoom();
+      }
       this.touch();
       socket.to(this.code).emit('status', status);
       // Back in the lobby, everyone readies up afresh.
-      if (status.phase === 'lobby') this.resetReady();
+      if (status.phase === 'lobby' && arrived) this.resetReady();
     });
     socket.on('tv:hud', (raw) => {
       const huds = HudsSchema.safeParse(raw);
@@ -254,6 +319,10 @@ export class Room {
     socket.on('tv:haptic', (msg) => {
       if (!msg || !HAPTIC_KINDS.includes(msg.kind)) return;
       this.seats.get(msg.pid)?.socket?.emit('haptic', msg.kind);
+    });
+    socket.on('tv:pong', (raw) => {
+      const pong = PongSchema.safeParse(raw);
+      if (pong.success) this.seats.get(pong.data.pid)?.socket?.emit('pong', pong.data.n);
     });
     socket.on('tv:kick', (pid) => {
       if (typeof pid === 'string') this.remove(pid, 'kicked');
@@ -312,6 +381,7 @@ export class Room {
     }
     seat.socket = socket;
     seat.info.connected = true;
+    this.arrange();
     void socket.join(this.code);
     socket.emit('room', this.view());
     socket.emit('status', this.status);
@@ -325,6 +395,10 @@ export class Room {
       const input = InputSchema.safeParse(raw);
       if (!input.success || !this.tv) return;
       this.tv.emit('input', { ...input.data, pid: playerId });
+    });
+    socket.on('p:ping', (raw) => {
+      const ping = PingSchema.safeParse(raw);
+      if (ping.success) this.tv?.emit('ping', { ...ping.data, pid: playerId });
     });
     socket.on('p:pick', (raw) => {
       const pick = PickSchema.safeParse(raw);
@@ -350,10 +424,11 @@ export class Room {
       if (this.vip !== playerId) return;
       this.applySettings(patch);
     });
-    socket.on('p:command', (raw) => {
+    socket.on('p:command', (raw, rawWhen) => {
       const cmd = MenuCommandSchema.safeParse(raw);
-      if (!cmd.success || this.vip !== playerId || !this.tv) return;
-      this.tv.emit('command', { pid: playerId, cmd: cmd.data });
+      const when = CommandWhenSchema.safeParse(rawWhen);
+      if (!cmd.success || !when.success || this.vip !== playerId || !this.tv) return;
+      this.tv.emit('command', { pid: playerId, cmd: cmd.data, when: when.data });
     });
     // A giant's move goes to the TV, which runs the race and decides whether it can happen.
     socket.on('p:giant', (raw) => {
@@ -361,12 +436,21 @@ export class Room {
       if (!move.success || !this.tv) return;
       this.tv.emit('giant', { ...move.data, pid: playerId });
     });
+    socket.on('p:kick', (pid) => {
+      if (this.vip === playerId && typeof pid === 'string' && pid !== playerId) this.remove(pid, 'kicked');
+    });
     socket.on('p:leave', () => this.remove(playerId, 'left'));
     socket.on('disconnect', () => {
       if (seat.socket?.id !== socket.id) return;
       seat.socket = null;
       seat.info.connected = false;
+      seat.goneAt = Date.now();
       this.broadcastRoom();
+      setTimeout(() => {
+        if (!this.asleep(seat)) return;
+        this.arrange();
+        this.broadcastRoom();
+      }, AWAY_MS + 100).unref();
     });
   }
 

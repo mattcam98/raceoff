@@ -51,6 +51,12 @@
 .offline--soft {
   background: var(--ink-600);
 }
+/* Not an outage: leaves the race position and the gear beside it in view. */
+.offline--slow {
+  width: max-content;
+  margin-inline: auto;
+  border-radius: 0 0 12px 12px;
+}
 
 .phone-bar {
   display: flex;
@@ -98,7 +104,108 @@
   gap: 6px;
 }
 
+/* ---------------------------------------------------------------- who is in the room */
+
+.people {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+.people h3 {
+  margin: 4px 0 0;
+  font-size: 0.95rem;
+  color: var(--text-dim);
+}
+.people ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.people li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.05);
+}
+.people li b {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.people small {
+  color: var(--text-dim);
+}
+.bench-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-s);
+  background: rgb(255 201 60 / 0.15);
+  font-weight: 700;
+  text-align: center;
+}
+.card--wait {
+  margin: auto;
+  text-align: center;
+}
+
 /* ---------------------------------------------------------------- picking */
+
+.help-ask {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: rgb(61 220 132 / 0.14);
+  box-shadow: inset 0 0 0 2px rgb(61 220 132 / 0.55);
+}
+.help-ask h3,
+.help-ask p {
+  margin: 0;
+}
+.help-ask h3 {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+}
+.help-ask div {
+  display: flex;
+  gap: 10px;
+}
+.help-ask .btn {
+  flex: 1;
+  padding-inline: 10px;
+}
+.help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 14px;
+  background: rgb(255 255 255 / 0.08);
+}
+.help-row span {
+  color: var(--text-dim);
+}
+.how {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  margin: 0;
+}
+.how dt {
+  font-weight: 800;
+  color: var(--sun);
+}
+.how dd {
+  margin: 0;
+}
 
 .pick-hero {
   display: grid;
@@ -203,6 +310,33 @@
 .pick-foot .btn {
   flex: 1;
 }
+/* Over the buttons, which stay where the thumb expects them. */
+.starting-soon {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 14px;
+  right: 14px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--sun);
+  color: #2a1c00;
+  font-weight: 800;
+  box-shadow: var(--shadow);
+}
+.starting-soon b {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+}
+.starting-soon .btn {
+  flex: none;
+}
 .pick-wait {
   text-align: center;
   color: var(--text-faint);
@@ -217,8 +351,8 @@
     max-width: 980px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    grid-template-rows: auto auto 1fr auto;
-    grid-template-areas: 'bar bar' 'hero grid' 'bodies grid' 'wait foot';
+    grid-template-rows: auto auto auto 1fr auto;
+    grid-template-areas: 'bar bar' 'help help' 'hero grid' 'bodies grid' 'wait foot';
     gap: 10px 16px;
     align-content: start;
     padding-top: max(8px, env(safe-area-inset-top));
@@ -226,6 +360,14 @@
   }
   .phone--pick .phone-bar {
     grid-area: bar;
+  }
+  .phone--pick :is(.help-ask, .help-row) {
+    grid-area: help;
+  }
+  .help-ask {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    padding: 8px 12px;
   }
   .phone--pick .pick-hero {
     grid-area: hero;
@@ -280,9 +422,13 @@
     grid-area: wait;
     align-self: center;
   }
+  /* In rows of their own after the picker, which then scrolls. */
+  .phone--pick :is(.people, .bench-note) {
+    grid-column: 1 / -1;
+  }
   .phone--pick .vip {
     grid-column: 1 / -1;
-    grid-row: 2 / 4;
+    grid-row: 2 / 5;
     grid-template-columns: 1fr 1fr;
     column-gap: 18px;
   }

@@ -1,5 +1,5 @@
 import {
-  BODIES, CHARACTERS, CUPS, MAX_PLAYERS, PLAYER_COLORS, PLAYER_LABELS, TRACKS, bodyById, characterById, combinedStats, cupTracks,
+  BODIES, CHARACTERS, CUPS, MAX_PLAYERS, MAX_ROOM_PLAYERS, PLAYER_COLORS, PLAYER_LABELS, TRACKS, bodyById, characterById, combinedStats, cupTracks, signalBars,
   type PlayerInfo, type RecordsView, type RoomSettings, type RoomView,
 } from '@raceoff/shared';
 import QRCode from 'qrcode';
@@ -36,7 +36,7 @@ function useJoinBase() {
   return join;
 }
 
-export function Lobby({ director, link, room }: { director: Director; link: TvLink; room: RoomView }) {
+export function Lobby({ director, link, room, awake, startIn }: { director: Director; link: TvLink; room: RoomView; awake: boolean; startIn: number | null }) {
   const { base, reachable } = useJoinBase();
   const url = `${base}/join/${room.code}`;
   const [qr, setQr] = useState<string | null>(null);
@@ -56,7 +56,8 @@ export function Lobby({ director, link, room }: { director: Director; link: TvLi
   };
   const seats: (PlayerInfo | null)[] = Array.from({ length: MAX_PLAYERS }, (_, i) => room.players.find((p) => p.slot === i) ?? null);
   const locals = room.players.filter((p) => p.local);
-  const ready = room.players.filter((p) => p.ready).length;
+  const racers = room.players.filter((p) => p.slot < MAX_PLAYERS);
+  const ready = racers.filter((p) => p.ready).length;
   const canStart = room.players.length > 0;
 
   return (
@@ -89,14 +90,16 @@ export function Lobby({ director, link, room }: { director: Director; link: TvLi
             </b>
           ))}
         </div>
+        {!awake && <p className="join-sleep">Turn off sleep on this screen: it cannot be kept awake from here.</p>}
       </aside>
 
       <section className="lobby__main">
         <div className="seats">
           {seats.map((p, i) => (
-            <Seat key={i} slot={i} player={p} vip={p?.id === room.vip} link={link} localIndex={p?.local ? locals.indexOf(p) : -1} />
+            <Seat key={i} slot={i} player={p} vip={p?.id === room.vip} link={link} director={director} localIndex={p?.local ? locals.indexOf(p) : -1} />
           ))}
         </div>
+        <NextUp room={room} link={link} />
 
         <div className="lobby__panel">
           <nav className="tabs">
@@ -160,7 +163,7 @@ export function Lobby({ director, link, room }: { director: Director; link: TvLi
                   <Seg value={s.difficulty} options={[['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]} onChange={(difficulty) => set({ difficulty })} />
                 </Row>
                 <Row label="Racers">
-                  <Stepper value={s.racers} min={Math.max(1, room.players.length)} max={8} onChange={(racers) => set({ racers })} suffix={s.racers > room.players.length ? ` (${s.racers - room.players.length} CPU)` : ''} />
+                  <Stepper value={s.racers} min={Math.max(1, racers.length)} max={8} onChange={(n) => set({ racers: n })} suffix={s.racers > racers.length ? ` (${s.racers - racers.length} CPU)` : ''} />
                 </Row>
                 <Row label="Items">
                   <Seg value={s.items} options={[['normal', 'Normal'], ['frantic', 'Frantic'], ['off', 'Off']]} onChange={(items) => set({ items })} />
@@ -186,7 +189,7 @@ export function Lobby({ director, link, room }: { director: Director; link: TvLi
         <footer className="lobby__foot">
           <button
             className="btn btn--ghost"
-            disabled={room.players.length >= MAX_PLAYERS || locals.length >= 2}
+            disabled={room.players.length >= MAX_ROOM_PLAYERS || locals.length >= 2}
             onClick={() => {
               play('join');
               void link.addLocal();
@@ -197,22 +200,89 @@ export function Lobby({ director, link, room }: { director: Director; link: TvLi
           <p className="lobby__hint">
             {room.players.length === 0
               ? 'Waiting for racers…'
-              : ready === room.players.length
+              : ready === racers.length
                 ? 'Everyone is ready!'
                 : room.vip
-                  ? `${ready} of ${room.players.length} ready · ${room.players.find((p) => p.id === room.vip)?.name} can start from their phone`
-                  : `${ready} of ${room.players.length} ready`}
+                  ? `${ready} of ${racers.length} ready · ${room.players.find((p) => p.id === room.vip)?.name} can start from their phone`
+                  : `${ready} of ${racers.length} ready`}
           </p>
           <button className="btn btn--go btn--big lobby__start" disabled={!canStart} onClick={() => director.command('start')}>
             <Icon name="flag" /> {s.mode === 'gp' ? 'Start Grand Prix' : 'Start race'}
           </button>
         </footer>
       </section>
+      {startIn !== null && (
+        <div className="modal">
+          <div className="modal__card starting" role="dialog" aria-modal="true" aria-label="Starting soon">
+            <p>Starting in</p>
+            <b key={startIn}>{startIn}</b>
+            <p>
+              Not ready yet:{' '}
+              {director
+                .waitingFor()
+                .map((p) => p.name)
+                .join(', ')}
+            </p>
+            <button className="btn btn--big" autoFocus onClick={() => director.command('cancel')}>
+              Wait for them
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function Seat({ slot, player, vip, link, localIndex }: { slot: number; player: PlayerInfo | null; vip: boolean; link: TvLink; localIndex: number }) {
+/**
+ * Who races next and who waits, for a room with more than four players. In the lobby the seats above show the
+ * four, so only the bench is named, each with a button to remove them.
+ */
+export function NextUp({ room, link }: { room: RoomView; link?: TvLink }) {
+  const bench = room.players.filter((p) => p.slot >= MAX_PLAYERS).sort((a, b) => a.slot - b.slot);
+  if (!bench.length) return null;
+  const row = (title: string, players: PlayerInfo[]) => (
+    <>
+      <b>{title}</b>
+      {players.map((p) => (
+        <span key={p.id} className={p.connected ? '' : 'is-away'} style={{ '--pc': PLAYER_COLORS[p.slot] } as React.CSSProperties}>
+          {p.name}
+          {link && (
+            <button title={`Remove ${p.name}`} aria-label={`Remove ${p.name}`} onClick={() => link.kick(p.id)}>
+              <Icon name="close" />
+            </button>
+          )}
+        </span>
+      ))}
+    </>
+  );
+  return (
+    <div className="next-up">
+      {!link && <p>{row('Racing next', room.players.filter((p) => p.slot < MAX_PLAYERS))}</p>}
+      <p>{row(link ? 'On the bench, racing the time after' : 'On the bench', bench)}</p>
+    </div>
+  );
+}
+
+/** How well a phone reaches this TV, as bars. Asked once a second, so the lobby itself does not re-render for it. */
+function Signal({ director, pid }: { director: Director; pid: string }) {
+  const [rtt, setRtt] = useState<number | null>(null);
+  useEffect(() => {
+    const t = window.setInterval(() => setRtt(director.network()[pid]?.rttMs ?? null), 1000);
+    return () => window.clearInterval(t);
+  }, [director, pid]);
+  if (rtt === null) return null;
+  const bars = signalBars(rtt);
+  const label = `${['', 'Weak', 'Fair', 'Good'][bars]} connection: ${rtt} ms there and back`;
+  return (
+    <span className={`signal signal--${bars}`} role="img" aria-label={label} title={label}>
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+function Seat({ slot, player, vip, link, director, localIndex }: { slot: number; player: PlayerInfo | null; vip: boolean; link: TvLink; director: Director; localIndex: number }) {
   const color = PLAYER_COLORS[slot];
   if (!player)
     return (
@@ -290,6 +360,7 @@ function Seat({ slot, player, vip, link, localIndex }: { slot: number; player: P
           <span className="seat__state">
             {player.ready && player.connected && <Icon name="check" />}
             {!player.connected ? 'Phone asleep' : player.ready ? 'Ready!' : 'Choosing…'}
+            {player.connected && <Signal director={director} pid={player.id} />}
           </span>
           <button className="seat__kick" title={`Remove ${player.name}`} aria-label={`Remove ${player.name}`} onClick={() => link.kick(player.id)}>
             <Icon name="close" />

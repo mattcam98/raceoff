@@ -8,24 +8,16 @@
  * unless that is turned off. Input lives in refs and goes out on a fixed
  * beat, so touches never wait on React.
  */
-import { BTN, itemById, PLAYER_LABELS, type GameStatus, type GiantKind, type Hud, type PlayerInfo } from '@raceoff/shared';
+import { BTN, itemById, PLAYER_LABELS, type GameStatus, type GiantKind, type Hud, type PlayerInfo, type RoomView } from '@raceoff/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PhoneLink } from '../lib/net';
 import { prefs } from '../lib/storage';
 import { GIANT_ICONS, ITEM_ICONS, ROULETTE_REEL, ordinal, suffix } from '../ui/art';
 import { Icon } from '../ui/Icon';
 import { GiantPanel } from './Giant';
+import { LeaveButton, PauseSheet } from './People';
 import { buzz, canVibrate, hapticsOn, setHaptics } from './haptics';
-
-type SteerMode = 'touch' | 'tilt' | 'buttons';
-
-interface OrientationEventCtor {
-  requestPermission?: () => Promise<'granted' | 'denied'>;
-}
-
-/** iPhones ask permission for motion on every page load, and only from a tap. */
-const motionNeedsTap = () =>
-  typeof (window as unknown as { DeviceMotionEvent?: OrientationEventCtor }).DeviceMotionEvent?.requestPermission === 'function';
+import { askForTilt, savedSteer, STEER_NAMES, tiltNeedsTap, type SteerMode } from './steering';
 
 /** What a racer's phone says when a giant picks them. */
 const INCOMING: Record<GiantKind, string> = {
@@ -66,13 +58,9 @@ function shape(v: number) {
   return Math.sign(v) * (0.55 * t + 0.45 * t * t);
 }
 
-export function Controller({ link, me, game, vip }: { link: PhoneLink; me: PlayerInfo; game: GameStatus; vip: boolean }) {
-  // Tilt saved on a secure page cannot work on a plain-http one: start on the slide stick there.
-  const [mode, setMode] = useState<SteerMode>(() => {
-    const saved = prefs.get<SteerMode>('steer', 'touch');
-    return saved === 'tilt' && !window.isSecureContext ? 'touch' : saved;
-  });
-  const [tiltAsleep, setTiltAsleep] = useState(() => mode === 'tilt' && motionNeedsTap());
+export function Controller({ link, me, game, vip, room }: { link: PhoneLink; me: PlayerInfo; game: GameStatus; vip: boolean; room: RoomView }) {
+  const [mode, setMode] = useState(savedSteer);
+  const [tiltAsleep, setTiltAsleep] = useState(() => mode === 'tilt' && tiltNeedsTap());
   const [autoGas, setAutoGas] = useState<boolean>(() => prefs.get('autoGas', true));
   const [autoDrift, setAutoDrift] = useState<boolean>(() => prefs.get('autoDrift', false));
   const [smart, setSmart] = useState<boolean>(() => prefs.get('smart', false));
@@ -116,20 +104,6 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
     if (game.phase === 'intro') setHud(null);
   }, [game.phase, game.raceIndex]);
 
-  // Keep the screen awake while driving.
-  useEffect(() => {
-    let lock: { release: () => Promise<void> } | null = null;
-    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
-    const get = () => nav.wakeLock?.request('screen').then((l) => (lock = l), () => undefined);
-    void get();
-    const onVis = () => document.visibilityState === 'visible' && void get();
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      document.removeEventListener('visibilitychange', onVis);
-      void lock?.release().catch(() => undefined);
-    };
-  }, []);
-
   // Full lock is a short thumb slide: a share of the steering side, within what a thumb does comfortably. Long
   // enough that a thumb's tremble is a small share of it, so the kart does not twitch.
   useEffect(() => {
@@ -161,7 +135,7 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
     let latched = 0;
     const send = (beat: boolean) => {
       // In the background (another app, the screen off) the browser still runs this about once a second: send
-      // hands-off, so the kart coasts instead of driving on with the last steer and the gas held.
+      // hands-off once, then nothing, so the TV sees a phone that has gone and a computer takes the kart.
       if (document.hidden) {
         steer.current = 0;
         buttons.current = 0;
@@ -181,7 +155,7 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
       if (autoDrift) b |= BTN.autoDrift;
       if (smart) b |= BTN.smart;
       const key = `${s}|${b}|${items.current}`;
-      if (key !== last || (beat && now - lastAt > HEARTBEAT_MS)) {
+      if (key !== last || (beat && !document.hidden && now - lastAt > HEARTBEAT_MS)) {
         link.input(s, b, items.current);
         last = key;
         lastAt = now;
@@ -371,22 +345,9 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
 
   /** Switch steering. False if tilt could not be turned on (the reason is shown in the controls sheet). */
   const chooseMode = async (m: SteerMode): Promise<boolean> => {
-    setTiltError(null);
-    if (m === 'tilt') {
-      const Ctor = (window as unknown as { DeviceMotionEvent?: OrientationEventCtor }).DeviceMotionEvent;
-      const fail = (why: string) => (setTiltError(why), false);
-      if (!Ctor) return fail('This phone has no tilt sensor.');
-      // Browsers only report motion to secure pages: on plain http tilt would silently do nothing.
-      if (!window.isSecureContext) return fail('Tilt needs a secure (https) address. Use Slide or Arrows here.');
-      if (typeof Ctor.requestPermission === 'function') {
-        try {
-          const res = await Ctor.requestPermission();
-          if (res !== 'granted') return fail('Tilt was not allowed. Check your browser settings.');
-        } catch {
-          return fail('Tilt needs a secure (https) address on this phone.');
-        }
-      }
-    }
+    const why = m === 'tilt' ? await askForTilt() : null;
+    setTiltError(why);
+    if (why) return false;
     endStick();
     arrows.current.clear();
     setArrowSide(0);
@@ -477,6 +438,11 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
       {hud?.wrongWay && (
         <div className="pad__banner pad__banner--warn">
           <Icon name="uturn" /> Wrong way!
+        </div>
+      )}
+      {hud?.auto && !finished && (
+        <div className="pad__banner pad__banner--warn" role="status">
+          A computer is driving. This race sets no records.
         </div>
       )}
       {hud?.incoming && !finished && (
@@ -578,28 +544,7 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
         )}
       </section>
 
-      {game.paused && (
-        <div className="sheet">
-          <div className="sheet__card">
-            <h2>Paused</h2>
-            {vip ? (
-              <>
-                <button className="btn btn--go btn--big" onClick={() => link.command('resume')}>
-                  Resume
-                </button>
-                <button className="btn" onClick={() => link.command('again')}>
-                  Restart race
-                </button>
-                <button className="btn btn--ghost" onClick={() => link.command('lobby')}>
-                  Quit to lobby
-                </button>
-              </>
-            ) : (
-              <p>Waiting for the host to resume.</p>
-            )}
-          </div>
-        </div>
-      )}
+      {game.paused && <PauseSheet link={link} me={me} room={room} />}
 
       {menu && (
         <div className="sheet" onClick={() => setMenu(false)}>
@@ -608,9 +553,9 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
             <div className="field" role="group" aria-label="Steering">
               <span>Steering</span>
               <div className="seg">
-                {(['touch', 'tilt', 'buttons'] as SteerMode[]).map((m) => (
+                {(Object.keys(STEER_NAMES) as SteerMode[]).map((m) => (
                   <button key={m} className={mode === m ? 'is-on' : ''} aria-pressed={mode === m} onClick={() => void chooseMode(m)}>
-                    {m === 'touch' ? 'Slide' : m === 'tilt' ? 'Tilt' : 'Arrows'}
+                    {STEER_NAMES[m]}
                   </button>
                 ))}
               </div>
@@ -693,6 +638,7 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
             <button className="btn btn--go" onClick={() => setMenu(false)}>
               Done
             </button>
+            <LeaveButton link={link} label="Leave the game" />
           </div>
         </div>
       )}

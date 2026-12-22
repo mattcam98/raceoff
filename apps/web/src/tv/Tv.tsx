@@ -7,6 +7,7 @@ import { loadModels } from '../game3d/models';
 import { api, TvLink, useLink } from '../lib/net';
 import { options } from '../lib/options';
 import { tvKey } from '../lib/storage';
+import { useWakeLock } from '../lib/wakeLock';
 import { Loading } from '../App';
 import { Icon } from '../ui/Icon';
 import { Logo } from '../ui/Logo';
@@ -66,6 +67,7 @@ export function Tv({ code }: { code: string }) {
 function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
   const link = useMemo(() => new TvLink(code, roomKey), [code, roomKey]);
   const snap = useLink(link);
+  const awake = useWakeLock();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
   const [director, setDirector] = useState<Director | null>(null);
@@ -164,6 +166,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
       if (e.code === 'KeyM' && !e.repeat) toggleMute();
       if ((e.code === 'Escape' || e.code === 'KeyP') && director && !lost) {
         const st = director.getState();
+        if (st.startIn !== null) director.command('cancel');
         if (st.phase === 'race' || st.phase === 'intro') director.setPaused(!st.paused);
       }
     };
@@ -217,7 +220,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
     <div className="tv" onPointerDown={() => !audioReady() && enableSound()}>
       <canvas ref={canvasRef} className="tv__canvas" />
       <div ref={hudRef} className="tv__hud" />
-      {director && snap?.room && <TvOverlay director={director} link={link} room={snap.room} />}
+      {director && snap?.room && <TvOverlay director={director} link={link} room={snap.room} awake={awake} />}
       {!models && <span className="pill tv__status">Unpacking the toys…</span>}
       {lost && <Restoring />}
       {snap?.status === 'reconnecting' && <span className="pill pill--warn tv__status">Reconnecting…</span>}
@@ -271,14 +274,14 @@ function toggleFullscreen() {
   else void document.documentElement.requestFullscreen?.().catch(() => undefined);
 }
 
-function TvOverlay({ director, link, room }: { director: Director; link: TvLink; room: import('@raceoff/shared').RoomView }) {
+function TvOverlay({ director, link, room, awake }: { director: Director; link: TvLink; room: import('@raceoff/shared').RoomView; awake: boolean }) {
   const st = useSyncExternalStore(director.subscribe, director.getState);
   useEffect(() => {
     if (st.phase === 'results' || st.phase === 'standings') play('select');
   }, [st.phase]);
   switch (st.phase) {
     case 'lobby':
-      return <Lobby director={director} link={link} room={room} />;
+      return <Lobby director={director} link={link} room={room} awake={awake} startIn={st.startIn} />;
     case 'intro':
       return (
         <>

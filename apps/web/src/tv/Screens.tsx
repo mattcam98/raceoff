@@ -6,6 +6,7 @@ import { formatTime } from '../ui/art';
 import { Icon } from '../ui/Icon';
 import { Face, Medal } from '../ui/Racer';
 import type { Director, DirectorState } from './director';
+import { NextUp } from './Lobby';
 
 const TIPS = [
   'Hold DRIFT and steer to slide round corners. Let go when the sparks turn orange for a bigger boost.',
@@ -20,14 +21,9 @@ const TIPS = [
   'Last place gets the best items. Never give up!',
 ];
 
-function slotOf(room: RoomView, id: string) {
-  return room.players.find((p) => p.id === id)?.slot ?? -1;
-}
-
 /** A racer's player slot and colour, or a quiet grey for a computer. */
-function colourOf(room: RoomView, s: Standing) {
-  const slot = s.cpu ? -1 : slotOf(room, s.id);
-  return { slot, pc: slot >= 0 ? PLAYER_COLORS[slot] : '#8f8ab8' };
+function colourOf(s: Standing) {
+  return { slot: s.slot, pc: PLAYER_COLORS[s.slot] ?? '#8f8ab8' };
 }
 
 function Who({ s, slot }: { s: Standing; slot: number }) {
@@ -161,8 +157,9 @@ export function Results({ state, director, room }: { state: DirectorState; direc
     <div className="results">
       <div className="results__side">
         <Heading eyebrow={single ? 'Results' : `Race ${state.raceIndex + 1} of ${state.raceCount}`} title={t.name} color={t.color} />
+        <NextUp room={room} />
         {winner && (
-          <div className="winner" style={{ '--pc': colourOf(room, winner).pc } as React.CSSProperties}>
+          <div className="winner" style={{ '--pc': colourOf(winner).pc } as React.CSSProperties}>
             <Face character={winner.character} className="winner__face" />
             <div>
               <span className="winner__label">Winner</span>
@@ -192,7 +189,7 @@ export function Results({ state, director, room }: { state: DirectorState; direc
             <span>Total</span>
           </li>
           {state.results.map((s, i) => {
-            const { slot, pc } = colourOf(room, s);
+            const { slot, pc } = colourOf(s);
             return (
               <li key={s.id} className={`res-row${s.cpu ? ' is-cpu' : ''}`} style={{ animationDelay: `${120 + i * 60}ms`, '--pc': pc } as React.CSSProperties}>
                 <Medal place={s.place} />
@@ -212,15 +209,15 @@ export function Results({ state, director, room }: { state: DirectorState; direc
           <Countdown seconds={state.autoIn} />
           {single ? (
             <>
-              <button className="btn btn--ghost" onClick={() => director.command('lobby')}>
+              <button className="btn btn--ghost" onClick={() => director.tap('lobby')}>
                 Lobby
               </button>
-              <button className="btn btn--go" onClick={() => director.command('again')}>
+              <button className="btn btn--go" onClick={() => director.tap('again')}>
                 Race again
               </button>
             </>
           ) : (
-            <button className="btn btn--go" onClick={() => director.command('next')}>
+            <button className="btn btn--go" onClick={() => director.tap('next')}>
               Standings
             </button>
           )}
@@ -240,11 +237,12 @@ export function Standings({ state, director, room }: { state: DirectorState; dir
     <div className="results">
       <div className="results__side">
         <Heading eyebrow={`After race ${state.raceIndex + 1} of ${state.raceCount}`} title={cup?.name ?? 'Cup standings'} />
+        <NextUp room={room} />
       </div>
       <div className="results__card">
         <ol className="stand-table">
           {state.standings.map((s, i) => {
-            const { slot, pc } = colourOf(room, s);
+            const { slot, pc } = colourOf(s);
             const plus = gained.get(s.id) ?? 0;
             return (
               <li key={s.id} className={`stand-row${s.cpu ? ' is-cpu' : ''}`} style={{ animationDelay: `${120 + i * 60}ms`, '--pc': pc } as React.CSSProperties}>
@@ -263,10 +261,10 @@ export function Standings({ state, director, room }: { state: DirectorState; dir
         </ol>
         <footer>
           <Countdown seconds={state.autoIn} />
-          <button className="btn btn--ghost" onClick={() => director.command('lobby')}>
+          <button className="btn btn--ghost" onClick={() => director.tap('lobby')}>
             Quit cup
           </button>
-          <button className="btn btn--go" onClick={() => director.command('next')}>
+          <button className="btn btn--go" onClick={() => director.tap('next')}>
             {last ? 'Trophy ceremony' : 'Next race'}
           </button>
         </footer>
@@ -294,7 +292,7 @@ export function Podium({ state, director, room }: { state: DirectorState; direct
       </h1>
       <ol className="podium__list">
         {top.map((s, i) => {
-          const { slot, pc } = colourOf(room, s);
+          const { slot, pc } = colourOf(s);
           return (
             <li key={s.id} className={`podium__spot podium__spot--${i + 1}`} style={{ '--pc': pc } as React.CSSProperties}>
               <Medal place={i + 1} />
@@ -310,11 +308,12 @@ export function Podium({ state, director, room }: { state: DirectorState; direct
           );
         })}
       </ol>
+      <NextUp room={room} />
       <footer>
-        <button className="btn btn--ghost" onClick={() => director.command('lobby')}>
+        <button className="btn btn--ghost" onClick={() => director.tap('lobby')}>
           Back to lobby
         </button>
-        <button className="btn btn--go" onClick={() => director.command('again')}>
+        <button className="btn btn--go" onClick={() => director.tap('again')}>
           Play the cup again
         </button>
       </footer>

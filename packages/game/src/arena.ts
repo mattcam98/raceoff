@@ -19,12 +19,13 @@ export const ARENA = {
   first: 12,
   every: 8,
   warn: 2.5,
-  /** The last piece goes at this time at the latest, so a round always ends. */
+  /** The middle never drops. With several karts still on it at this time, the one nearest its centre wins. */
+  middle: 7,
   limit: 60,
   /** Share of 100% engine speed: the table is only two seconds across at race speed. */
   pace: 0.6,
   /** Set shove of a bump on top of the speed the karts met with, and how much of that speed comes back. */
-  push: 7,
+  push: 9,
   elastic: 0.7,
 };
 
@@ -72,7 +73,7 @@ export class Arena {
       k.place3(Math.sin(a) * ARENA.radius * 0.66, 0, Math.cos(a) * ARENA.radius * 0.66, wrapAngle(a + Math.PI));
       return k;
     });
-    this.nerve = o.racers.map(() => 2.5 + this.random() * 3);
+    this.nerve = o.racers.map(() => 1 + this.random() * 2.5);
   }
 
   get alive(): number[] {
@@ -112,24 +113,28 @@ export class Arena {
       this.out.push(fallen.map((k) => k.index));
       for (const k of fallen) this.events.push({ t: 'out', kart: k.index });
     }
-    if (alive.length - fallen.length <= 1) {
+    if (this.time >= ARENA.limit) {
+      // Time: the furthest from the middle goes first.
+      const left = this.alive.sort((a, b) => Math.hypot(this.karts[b].x, this.karts[b].z) - Math.hypot(this.karts[a].x, this.karts[a].z));
+      for (const i of left.slice(0, -1)) this.out.push([i]);
+    }
+    if (this.alive.length <= 1) {
       this.phase = 'over';
       this.events.push({ t: 'over' });
     }
   }
 
   private crumble() {
-    if (this.radius === 0) return;
+    if (this.radius - ARENA.ring < ARENA.middle) return;
     if (this.nextRadius === this.radius && this.time >= this.dropAt - ARENA.warn) {
-      const left = this.radius - ARENA.ring;
-      this.nextRadius = left < ARENA.ring ? 0 : left;
+      this.nextRadius = this.radius - ARENA.ring;
       this.events.push({ t: 'warn' });
     }
     if (this.time >= this.dropAt) {
       this.radius = this.nextRadius;
       this.cut();
       this.events.push({ t: 'drop' });
-      this.dropAt = Math.min(ARENA.limit, this.dropAt + ARENA.every);
+      this.dropAt += ARENA.every;
     }
   }
 
@@ -178,8 +183,8 @@ export class Arena {
   /** A simple computer: stay off the edge, otherwise charge whoever stands nearest to it. */
   private drive(k: Kart, alive: Kart[]): KartInput {
     const safe = this.nextRadius - this.nerve[k.index];
-    const soonX = k.x + k.vx * 0.55;
-    const soonZ = k.z + k.vz * 0.55;
+    const soonX = k.x + k.vx * 0.4;
+    const soonZ = k.z + k.vz * 0.4;
     let tx = 0;
     let tz = 0;
     let charging = false;
