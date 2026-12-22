@@ -1,3 +1,4 @@
+export * from './arena';
 export * from './ai';
 export * from './hazards';
 export * from './items';
