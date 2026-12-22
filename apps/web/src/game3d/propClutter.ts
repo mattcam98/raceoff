@@ -23,42 +23,50 @@ function rand(seed: number) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
+/** Says whether a spot is open ground: no road, nowhere a kart races, and `clear` of walls, props and hazards. */
+export function openGround(track: Track, clear: number): (x: number, z: number) => boolean {
+  const { grid, def } = track;
+  const f = def.floor;
+  const ground = SURF[def.ground];
+  const scratch: Collider[] = [];
+  const props = (def.props ?? []).map((p) => {
+    const fp = footprintOf(p.k);
+    return { x: p.x, z: p.z, r: (fp ? ('c' in fp ? fp.c : Math.hypot(fp.b[0], fp.b[1])) : 10) * (p.s ?? 1) + clear };
+  });
+  return (x, z) => {
+    if (f && (x < f.minX + 2 || x > f.maxX - 2 || z < f.minZ + 2 || z > f.maxZ - 2)) return false;
+    const c = grid.index(x, z);
+    if (c >= 0) {
+      // Open ground at floor height, where no progress is painted (nobody races there) or behind a wall.
+      if (grid.surf[c] !== ground && grid.surf[c] !== SURF.sand) return false;
+      if (Math.abs(grid.y[c] - def.floorY) > 0.05) return false;
+      if (!Number.isNaN(grid.s[c]) && !grid.outside[c]) return false;
+    }
+    if (track.query(x, z, clear + 1, scratch).some((col) => colliderDistance(col, x, z) < clear)) return false;
+    if (props.some((p) => Math.hypot(p.x - x, p.z - z) < p.r)) return false;
+    return !nearHazard(track, x, z);
+  };
+}
+
 /**
  * Up to `count` spots on open ground near the track, chosen so none is on the road or anywhere a kart races.
  * `reach` is how far beyond the road's box to look; spots near the road are kept more often than far ones.
  */
 export function offRoadSpots(track: Track, count: number, seed: number, reach = 40, clear = 1.5): Spot[] {
   const r = rand(seed);
-  const { grid, def } = track;
+  const open = openGround(track, clear);
   const b = track.bounds;
-  const f = def.floor;
-  const ground = SURF[def.ground];
   const samples = track.paths.flatMap((p) => p.samples.filter((_, i) => i % 2 === 0));
-  const scratch: Collider[] = [];
-  const props = (def.props ?? []).map((p) => {
-    const fp = footprintOf(p.k);
-    return { x: p.x, z: p.z, r: (fp ? ('c' in fp ? fp.c : Math.hypot(fp.b[0], fp.b[1])) : 10) * (p.s ?? 1) + clear };
-  });
   const out: Spot[] = [];
   for (let tries = 0; tries < count * 12 && out.length < count; tries++) {
     const x = b.minX - reach + r() * (b.maxX - b.minX + reach * 2);
     const z = b.minZ - reach + r() * (b.maxZ - b.minZ + reach * 2);
     const keep = r();
-    if (f && (x < f.minX + 2 || x > f.maxX - 2 || z < f.minZ + 2 || z > f.maxZ - 2)) continue;
-    const c = grid.index(x, z);
-    if (c >= 0) {
-      // Open ground at floor height, where no progress is painted (nobody races there) or behind a wall.
-      if (grid.surf[c] !== ground && grid.surf[c] !== SURF.sand) continue;
-      if (Math.abs(grid.y[c] - def.floorY) > 0.05) continue;
-      if (!Number.isNaN(grid.s[c]) && !grid.outside[c]) continue;
-    }
     let near = Infinity;
     for (const s of samples) near = Math.min(near, Math.hypot(s.x - x, s.z - z) - s.w / 2);
     // Thick beside the road, where it gives scale at speed; sparse further out.
     if (keep > (near < 25 ? 1 : near < 60 ? 0.35 : 0.12)) continue;
-    if (track.query(x, z, clear + 1, scratch).some((col) => colliderDistance(col, x, z) < clear)) continue;
-    if (props.some((p) => Math.hypot(p.x - x, p.z - z) < p.r)) continue;
-    if (nearHazard(track, x, z)) continue;
+    if (!open(x, z)) continue;
     out.push({ x, z, d: near });
   }
   return out;

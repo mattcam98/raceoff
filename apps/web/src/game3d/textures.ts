@@ -511,23 +511,34 @@ export const tex = {
       return finish(c);
     }),
 
-  /** Painted plaster: a flat colour with the faint unevenness of a real wall. */
+  /** Painted plaster: a flat colour, rolled on. Walls are the quietest thing in the room: no blotches, they read as damp. */
   plaster: (color: string) =>
     cached(`plaster${color}`, () => {
       const { c, g } = canvas(256, 256);
       g.fillStyle = color;
       g.fillRect(0, 0, 256, 256);
-      speckle(g, 256, 256, 5000, ['rgba(0,0,0,0.05)', 'rgba(255,255,255,0.06)'], [1, 3], 81);
-      const r = rand(82);
-      for (let i = 0; i < 30; i++) {
-        const x = r() * 256;
-        const y = r() * 256;
-        const grd = g.createRadialGradient(x, y, 0, x, y, 20 + r() * 50);
-        grd.addColorStop(0, r() < 0.5 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.035)');
-        grd.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = grd;
-        g.fillRect(0, 0, 256, 256);
-      }
+      speckle(g, 256, 256, 2500, ['rgba(0,0,0,0.02)', 'rgba(255,255,255,0.03)'], [1, 2], 81);
+      return finish(c);
+    }),
+
+  /** Glazed wall tiles in brick bond, each a hair different from the next. One texture is four across and eight up. */
+  wallTiles: (color: string, grout: string) =>
+    cached(`walltiles${color}${grout}`, () => {
+      const { c, g } = canvas(512, 512);
+      const r = rand(86);
+      g.fillStyle = grout;
+      g.fillRect(0, 0, 512, 512);
+      for (let row = 0; row < 8; row++)
+        for (let col = 0; col < 4; col++) {
+          const k = r();
+          const x = col * 128 + (row % 2) * 64;
+          for (const ox of [0, -512]) {
+            g.fillStyle = color;
+            g.fillRect(x + ox + 2, row * 64 + 2, 124, 60);
+            g.fillStyle = k < 0.5 ? `rgba(40,50,70,${k * 0.09})` : `rgba(255,255,255,${(k - 0.5) * 0.3})`;
+            g.fillRect(x + ox + 2, row * 64 + 2, 124, 60);
+          }
+        }
       return finish(c);
     }),
 

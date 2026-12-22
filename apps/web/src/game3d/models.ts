@@ -10,7 +10,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { shareResource } from './kit';
 
 /** Everything a race may need. A model that fails to load leaves its procedural stand-in. */
-const MODELS = ['kart_racer', 'wheel_slick', 'wheel_knobbly', 'char_zip', 'wall_sugar'] as const;
+export const MODELS = ['kart_racer', 'wheel_slick', 'wheel_knobbly', 'char_zip', 'wall_sugar', 'wall_pencil', 'wall_soap', 'wall_stone', 'wall_block', 'wall_tire', 'kit_trackside', 'kit_breakfast', 'kit_desk', 'kit_bath', 'kit_garden', 'kit_toys', 'kit_garage'] as const;
 
 export interface Model {
   /** Geometry of each piece by detail level, nearest first. */

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { at, group } from './kit';
 import { type Builder, chrome, cloth, extrude, glass, glaze, matte, mesh, plastic, printed, rbox, rubber, satin, steel, sweep, topUV, turn, v3, BRASS } from './propKit';
+import { modelled } from './propModels';
 import {
   appleSkin, bacon, badgeTex, butcherBlock, butterFoil, cartonTex, cell, cerealBox, CH, crumbBumps, curtainTex, CW, dots, fridgeArt, jarLabel, latte, napkinTex,
   orangeSlice, peel, peelBumps, subway, subwayBumps, sugarBumps, sugarTex, toastTex, weave, windowView,
@@ -81,6 +82,9 @@ function spoon() {
 }
 
 // ---------------------------------------------------------------- the table
+
+/** A table prop to stand on a shelf across the room: the modelled one if it has loaded. */
+const own = (kind: string, v?: string | number) => modelled(kind, v, true) ?? kitchen[kind](v);
 
 export const kitchen: Record<string, Builder> = {
   /** Cereal bowl, radius 15 x 8.7 tall: white glaze, a blue rim; `cereal` fills it with milk, loops and a spoon. */
@@ -443,6 +447,67 @@ export const kitchen: Record<string, Builder> = {
     const len = gap + W * 2 + 24;
     g.add(at(mesh(new THREE.CylinderGeometry(1.4, 1.4, len, 12).rotateZ(Math.PI / 2), chrome(BRASS)), 0, 266, 0));
     for (const s of [-1, 1]) g.add(at(mesh(new THREE.SphereGeometry(2.8, 12, 8), chrome(BRASS)), (s * len) / 2, 266, 0));
+    return g;
+  },
+
+  /**
+   * An open shelf at room scale: v = length (default 260) x 34 deep, its top at y = 0 and its back on z = 0. Crockery
+   * and jars stand along it; mugs hang from hooks underneath.
+   */
+  wallshelf: (v) => {
+    const L = typeof v === 'number' ? v : 260;
+    const wood = printed(tex.wood('#b98550', '#8a5a2e', 3), { rough: 0.55 });
+    const g = group(at(rbox(L, 5, 36, 1.2, wood, { rest: [0, 0, 1, 0.2] }), 0, -5, 18));
+    for (const x of [-L * 0.36, L * 0.36]) g.add(at(rbox(3, 26, 3, 1, chrome(BRASS)), x, -31, 2), at(rbox(3, 3, 30, 1, chrome(BRASS)), x, -8, 16));
+    // Big, medium, small, gap: never an even row.
+    const row: [string, string | undefined, number, number, number][] = [
+      ['teapot', undefined, 2.1, -0.38, 0.3], ['mug', '#ffc02e', 2.2, -0.22, 0.8], ['mug', '#fff1d8', 2.2, -0.13, 0.2],
+      ['toaster', undefined, 1.7, 0.08, 0.2], ['mug', '#5bb8f0', 2.2, 0.26, -0.6], ['carton', undefined, 1.8, 0.35, 0.3], ['herbs', undefined, 1.7, 0.45, 0],
+    ];
+    for (const [kind, kv, s, along, ry] of row) {
+      const o = own(kind, kv);
+      o.scale.multiplyScalar(s);
+      g.add(at(new THREE.Group().add(o), along * L, 0, 18, 0, ry, 0));
+    }
+    for (const [i, c] of ['#f0563c', '#fff1d8', '#12a5a0', '#f0563c', '#ffc02e'].entries()) {
+      const m = own('mug', c);
+      m.scale.multiplyScalar(1.7);
+      g.add(at(new THREE.Group().add(m), (i - 2) * L * 0.13, -26, 18, 0, 0.5 - i * 0.2, 0.25));
+    }
+    return g;
+  },
+
+  /** Kitchen wall cupboards at room scale: v = length in 100-wide doors, 130 tall x 60 deep, bottom at y = 0, back on z = 0. */
+  wallcab: (v) => {
+    const n = Math.max(1, Math.round((typeof v === 'number' ? v : 300) / 100));
+    const door = glaze('#e8533f');
+    const g = group(at(rbox(n * 100, 130, 58, 1, satin('#eef0ea')), 0, 0, 29), at(rbox(n * 100 + 8, 6, 66, 1.5, satin('#fbf7ef')), 0, 130, 32));
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * 100;
+      g.add(at(rbox(97, 124, 2.5, 1, door), x, 3, 59));
+      for (const [w, h, dx, y] of [[97, 10, 0, 3], [97, 10, 0, 117], [10, 124, -43.5, 3], [10, 124, 43.5, 3]] as const) g.add(at(rbox(w, h, 1.6, 0.8, door), x + dx, y, 61));
+      g.add(at(mesh(new THREE.SphereGeometry(3.4, 12, 8), chrome(BRASS)), x + (i % 2 ? -36 : 36), 26, 65));
+    }
+    return g;
+  },
+
+  /** A band of plain glazed tiles running the length of a wall, 16 tall, red unless told otherwise. */
+  tileband: (v) => {
+    const g = group();
+    for (let x = -600; x <= 600; x += 50) g.add(at(rbox(49, 16, 2.4, 0.8, glaze(typeof v === 'string' ? v : x % 100 ? '#d9402f' : '#e65340'), undefined, 1), x, 0, 0));
+    return g;
+  },
+
+  /** A wall clock at room scale, 90 across, centred on its origin: ten past nine, cream face, tomato rim. */
+  wallclock: () => {
+    const g = group(at(turn([[0, 0], [45, 0], [46, 2], [45, 7], [40, 8], [39, 4], [0, 4]], glaze('#e8533f'), 48), 0, 0, 0, Math.PI / 2, 0, 0), at(mesh(new THREE.CircleGeometry(39.5, 40), satin('#fff8e8')), 0, 0, 4.4));
+    const ink = satin('#2b2733');
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      g.add(at(rbox(i % 3 ? 2 : 4, i % 3 ? 5 : 9, 1, 0.3, ink), Math.sin(a) * 34 , Math.cos(a) * 34, 4.6, 0, 0, -a));
+    }
+    for (const [a, l, w] of [[-Math.PI / 2 - 0.08 + 0.17, 20, 3.4], [Math.PI / 3, 29, 2.4]] as const) g.add(at(rbox(w, l, 1.2, 0.5, ink), 0, 0, 5.4, 0, 0, -a));
+    g.add(at(mesh(new THREE.SphereGeometry(2.6, 12, 8), chrome(BRASS)), 0, 0, 6));
     return g;
   },
 
