@@ -200,7 +200,7 @@ export function animateKart(rig: KartRig, k: Kart, p: THREE.Vector3, h: number, 
 }
 
 /** Lid angles: wide open, narrowed in concentration, shut. */
-const LID = { wide: -0.95, open: -0.6, squint: -0.28, shut: 0.95 };
+const LID = { wide: -1.2, open: -0.85, squint: -0.35, shut: 0.95 };
 const shown = (o: THREE.Object3D, on: boolean) => o.scale.setScalar(on ? 1 : 1e-4);
 
 /** A modelled driver's face, arms, tail and scarf. */
@@ -232,6 +232,10 @@ function animateToy(rig: KartRig, toy: ToyDriver, k: Kart, time: number, step: n
     const wind = Math.min(1, s.sp);
     toy.extra.rotation.set(-0.9 * (1 - wind) + Math.sin(time * 17 + k.index) * 0.13 * wind + 0.1, a.tail * 0.8 + Math.sin(time * 11 + k.index) * 0.1 * wind, 0);
   }
+
+  // Wings fold back with speed, beat on a boost and spread when pleased.
+  const beat = Math.sin(time * (s.boosting || joy ? 26 : 5) + k.index) * (s.boosting || joy ? 0.3 : 0.07);
+  for (const [i, w] of toy.wings.entries()) w.rotation.set(0, (i ? -1 : 1) * (0.35 * Math.min(1, s.sp) - (joy ? 0.3 : 0) + beat), (i ? -1 : 1) * beat * 0.5);
 
   // Hands on the wheel, or in the air.
   for (const arm of toy.arms) {

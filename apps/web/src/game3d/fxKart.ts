@@ -190,7 +190,6 @@ export function emitKart(fx: Fx, skids: Skids, k: Kart, rig: KartRig, p: THREE.V
     }
   }
   // The shield is drawn here, all karts' in one draw, in place of the kart's own glowing ball.
-  rig.shield.visible = false;
   if (k.shield > 0 && shown) fx.bubbles.add(rig.shield.matrixWorld, left.setRGB(clamp(k.shield / 3, 0, 1), 0, 0), rig.body.layers);
   // Knocked silly.
   if ((k.stun === 'spin' || k.stun === 'tumble') && shown) {

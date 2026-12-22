@@ -35,8 +35,10 @@ export interface ToyDriver {
   lids: THREE.Object3D[];
   mouth: { idle: THREE.Object3D; open: THREE.Object3D; ow: THREE.Object3D };
   tail: THREE.Object3D | null;
-  /** A scarf, wings, a key: whatever else moves. */
+  /** A scarf, streaming behind. */
   extra: THREE.Object3D | null;
+  /** Left (+x) then right, or none. */
+  wings: THREE.Object3D[];
   arms: (ArmBones & { shoulder: THREE.Vector3 })[];
 }
 
@@ -66,7 +68,8 @@ export interface KartRig {
   /** Local positions of exhaust tips and rear wheels, for flames and sparks. */
   exhausts: THREE.Vector3[];
   rearWheels: THREE.Vector3[];
-  shield: THREE.Mesh;
+  /** Where a shield is drawn round (fxKart.ts draws it). */
+  shield: THREE.Object3D;
   shadow: THREE.Mesh;
   ring: THREE.Mesh | null;
   tag: THREE.Sprite | null;
@@ -735,37 +738,6 @@ function steeringWheel(accent: string) {
   return baked(g, 'steering');
 }
 
-// ---------------------------------------------------------------- shield
-
-const shieldMaterial = shareResource(new THREE.ShaderMaterial({
-  transparent: true,
-  depthWrite: false,
-  blending: THREE.AdditiveBlending,
-  uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color('#7fd8ff') } },
-  vertexShader: /* glsl */ `
-    varying vec3 vNormal;
-    varying vec3 vView;
-    void main() {
-      vec4 mv = modelViewMatrix * vec4(position, 1.0);
-      vNormal = normalize(normalMatrix * normal);
-      vView = normalize(-mv.xyz);
-      gl_Position = projectionMatrix * mv;
-    }`,
-  fragmentShader: /* glsl */ `
-    uniform float uTime;
-    uniform vec3 uColor;
-    varying vec3 vNormal;
-    varying vec3 vView;
-    void main() {
-      // The varyings are not renormalised, so the dot can pass 1: pow() of a negative is NaN.
-      float rim = pow(max(1.0 - abs(dot(vNormal, vView)), 0.0), 2.2);
-      float swirl = 0.5 + 0.5 * sin(vNormal.y * 8.0 + uTime * 3.0 + vNormal.x * 5.0);
-      vec3 col = mix(uColor, vec3(1.0, 0.6, 1.0), swirl * 0.5);
-      gl_FragColor = vec4(col * (rim * 1.4 + 0.06), 1.0);
-    }`,
-}));
-export const shieldUniforms = shieldMaterial.uniforms;
-
 // Shared by every kart, so never freed with one.
 const shadowMaterial = shareResource(new THREE.MeshBasicMaterial({ map: tex.blob(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
 const shadowGeometry = shareResource(new THREE.PlaneGeometry(3.4, 4.2).rotateX(-Math.PI / 2));
@@ -792,10 +764,15 @@ function rocketBooster() {
 /** Where things sit on each modelled body; the shapes themselves are in art/blender/kart_*.py. */
 const BODIES: Record<string, Omit<BodyParts, 'shell' | 'exhausts'> & { exhausts: [number, number, number][]; plate: [number, number, number]; wheel: string }> = {
   racer: { wheelR: 0.42, wheelW: [0.36, 0.46], front: [0.88, 0.95], rear: [0.92, -0.95], seatY: 0.56, wheelAt: [0, 0.98, 0.28], knobbly: false, exhausts: [[-0.33, 0.49, -1.84], [0.33, 0.49, -1.84]], plate: [0, 0.4, -1.7], wheel: 'wheel_slick' },
+  buggy: { wheelR: 0.55, wheelW: [0.42, 0.5], front: [0.88, 0.85], rear: [0.92, -0.85], seatY: 0.78, wheelAt: [0, 1.2, 0.36], knobbly: true, exhausts: [[0, 0.55, -1.72]], plate: [0, 0.84, -1.33], wheel: 'wheel_knobbly' },
+  truck: { wheelR: 0.7, wheelW: [0.52, 0.58], front: [0.98, 1.0], rear: [0.98, -1.0], seatY: 1.34, wheelAt: [0, 1.76, 0.22], knobbly: true, exhausts: [[-0.6, 2.18, -1.2], [0.6, 2.18, -1.2]], plate: [0, 1.06, -1.78], wheel: 'wheel_knobbly' },
 };
 
+/** The sheen of flock, plush or wool; the rest are glossy or bare. */
+const SHEEN: Record<string, number> = { zip: 0.35, bonk: 0.35, mochi: 0.35 };
+
 /** The modelled driver as one mesh of rigid pieces under `sprung`, its bones hung on the usual driver and head pivots. */
-function toyDriver(id: string, m: Model, sprung: THREE.Group, driver: THREE.Group): { toy: ToyDriver; head: THREE.Group } {
+function toyDriver(id: string, m: Model, sprung: THREE.Group, driver: THREE.Group): { toy: ToyDriver; head: THREE.Group; key: THREE.Object3D | null } {
   const bones: THREE.Object3D[] = [];
   const parts: { piece: string; bone: number; mirror?: boolean }[] = [];
   const at0 = new THREE.Vector3();
@@ -818,13 +795,15 @@ function toyDriver(id: string, m: Model, sprung: THREE.Group, driver: THREE.Grou
     mouth: { idle: bone('mouth', head, neck)!, open: bone('mouth_open', head, neck)!, ow: bone('mouth_ow', head, neck)! },
     tail: bone('tail', driver),
     extra: bone('extra', driver),
+    wings: ['wingL', 'wingR'].flatMap((n) => bone(n, driver) ?? []),
     arms: [1, -1].map((side) => {
       const [arm, fore, hand] = ['arm', 'fore', 'hand'].map((n) => bone(n, sprung, at0, side < 0)!);
       return { arm, fore, hand, side, shoulder: new THREE.Vector3(side * 0.33, 0.6, 0.02) };
     }),
   };
-  sprung.add(rigidMesh(`char_${id}`, m, parts, bones, toyMaterial(m, { sheen: 0.35, glow: 1.2 }), 2.6));
-  return { toy, head };
+  const key = bone('windup', driver);
+  sprung.add(rigidMesh(`char_${id}`, m, parts, bones, toyMaterial(m, { sheen: SHEEN[id] ?? 0, glow: 1.2 }), 2.6));
+  return { toy, head, key };
 }
 
 // ---------------------------------------------------------------- build
@@ -862,7 +841,7 @@ export function buildKart(character: { id: string; color: string; accent: string
   let head: THREE.Group;
   let eyes: THREE.Group | null = null;
   let catchlights: THREE.Object3D | null = null;
-  if (driverModel) ({ toy, head } = toyDriver(character.id, driverModel, sprung, driver));
+  if (driverModel) ({ toy, head, key } = toyDriver(character.id, driverModel, sprung, driver));
   else {
     const built = buildTorso(character.id, character.color, character.accent);
     key = built.key;
@@ -952,9 +931,8 @@ export function buildKart(character: { id: string; color: string; accent: string
     if (m && (o as THREE.Mesh).isMesh && m.userData?.paint && !paintList.includes(m)) paintList.push(m);
   });
 
-  const shield = new THREE.Mesh(new THREE.SphereGeometry(2.1, 24, 16), shieldMaterial);
+  const shield = new THREE.Object3D();
   shield.position.y = 1 + (parts.seatY - 0.56) * 0.6;
-  shield.visible = false;
   root.add(shield);
 
   const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);

@@ -70,7 +70,7 @@ def build(name, tyre, w, spokes, wide, tris):
     r1, r2, nuts = rim(w, spokes, wide)
     ps = [Part('wheel', 'rubber', tyre, b, 0.016, tris), Part('wheel', 'plastic', r1, ((-0.5, -0.7, -0.7), (0.52, 0.7, 0.7)), 0.016, 420),
           Part('wheel', 'trim', r2, ((-0.2, -0.62, -0.62), (0.56, 0.62, 0.62)), 0.013, 620), Part('wheel', 'chrome', nuts, ((0.2, -0.2, -0.2), (0.5, 0.2, 0.2)), 0.008, 100)]
-    forge(name, ps, dict(rubber=Look('#2b2a30', 0.82, edge=0.1, paint=tyre_paint)), size=512, lods=(0.4, 0.12))
+    forge(name, ps, dict(rubber=Look('#2b2a30', 0.82, edge=0.1, paint=tyre_paint)), size=512, lods=(0.26, 0.07))
     preview(name, trim='#ff9a5a', dist=4.6, look_at=(0, 0, 0), size=(480, 480), views=[(60, 12), (20, 14)])
 
 

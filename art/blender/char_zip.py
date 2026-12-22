@@ -42,12 +42,14 @@ def build():
     # ---- mouths on the muzzle.
     skin_h = h(head)
     top = H[1]
+    for m in ('mouth', 'mouth_open', 'mouth_ow'):
+        piv[m] = H
     smile = decal(skin_h, stroke2([(-0.19, top + 0.125), (-0.1, top + 0.045), (0, top + 0.1), (0.1, top + 0.045), (0.19, top + 0.125)], 0.013), 0.007)
-    P.append(Part('mouth', 'nose', smile, ((-0.24, 0.78, 0.2), (0.24, 0.98, 0.72)), 0.0065, 260))
+    aside(P, piv, Part('mouth', 'nose', smile, ((-0.24, 0.78, 0.2), (0.24, 0.98, 0.72)), 0.0065, 260), ASIDE['mouth'])
     grin = decal(skin_h, poly2(smooth_path([(-0.17, top + 0.115), (0, top + 0.09), (0.17, top + 0.115), (0.11, top - 0.0), (0, top - 0.035), (-0.11, top - 0.0)], 5, True)), 0.006)
-    P.append(Part('mouth_open', 'gum', grin, ((-0.24, 0.7, 0.2), (0.24, 0.98, 0.72)), 0.0075, 300))
+    aside(P, piv, Part('mouth_open', 'gum', grin, ((-0.24, 0.7, 0.2), (0.24, 0.98, 0.72)), 0.0075, 300), ASIDE['mouth_open'])
     ow = decal(skin_h, lambda u, v: np.hypot(u / 0.055, (v - top - 0.055) / 0.065) * 0.06 - 0.06, 0.007)
-    P.append(Part('mouth_ow', 'gum', ow, ((-0.12, 0.74, 0.2), (0.12, 0.97, 0.72)), 0.007, 140))
+    aside(P, piv, Part('mouth_ow', 'gum', ow, ((-0.12, 0.74, 0.2), (0.12, 0.97, 0.72)), 0.007, 140), ASIDE['mouth_ow'])
 
     # ---- body: a padded racing suit, belt, boots reaching for the pedals.
     trunk = union(place(ellipsoid(0.33, 0.38, 0.27), (0, 0.34, 0.0)), place(ellipsoid(0.36, 0.17, 0.24), (0, 0.55, 0.0)), k=0.12)
@@ -82,8 +84,6 @@ def build():
     piv['tail'] = (0, 0.1, -0.26)
     limb(P, piv, 'suit', 'glove', cuff='gold')
     piv['head'] = H
-    for m in ('mouth', 'mouth_open', 'mouth_ow'):
-        piv[m] = H
 
     # ---- paint.
     def skin(px, p, n, ao):
@@ -123,7 +123,7 @@ def build():
         blend(px, step(0.0, 0.012, p[:, 1] - (H[1] + 0.078)), '#fffaf2')
 
     looks.update(
-        skin=Look(FUR, FLOCK, paint=skin, edge=0.03, ao=0.6), fur=Look(FUR, FLOCK, paint=fur, edge=0.03, ao=0.6),
+        lid=Look(FUR, FLOCK), skin=Look(FUR, FLOCK, paint=skin, edge=0.03, ao=0.6), fur=Look(FUR, FLOCK, paint=fur, edge=0.03, ao=0.6),
         nose=Look('#231a20', 0.22, edge=0.05), strap=Look('#5a3222', 0.6), glass=Look('#0f5f66', 0.05, edge=0, ao=0.2),
         gum=Look('#7a1626', 0.35, paint=gum, edge=0), suit=Look('#fff3df', 0.78, paint=suit_paint, ao=0.65), boot=Look('#4a2c22', 0.5),
         scarf=Look(TEAL, 0.9, paint=scarf, ao=0.65), glove=Look('#7a4328', 0.6))

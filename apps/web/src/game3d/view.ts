@@ -5,6 +5,7 @@
  * shared table-top camera that keeps everyone in shot.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CHARACTERS, PLAYER_COLORS, PLAYER_LABELS, characterById } from '@raceoff/shared';
 import { clamp, colliderDistance, damp, fwdX, fwdZ, lerp, rightX, rightZ, wrapAngle, SURF, type Collider, type Kart, type Race, type RaceEvent, type Track } from '@raceoff/game';
 import { Fx, pulse } from './fx';
@@ -467,20 +468,23 @@ export class GameView {
     const g = new THREE.Group();
     const heights = [3.2, 2.1, 1.3];
     // Seen from the front, as the camera sees them: second on the left, third on the right.
-    const offsets = [0, 5.2, -5.2];
-    const colors = ['#ffd23f', '#d6dbe6', '#e0975a'];
+    const offsets = [0, -5.6, 5.6];
+    const colors = ['#ffc02e', '#12a5a0', '#f2452d'];
     top.forEach((ki, i) => {
       const off = offsets[i];
       const x = base.x + Math.cos(base.h) * -off;
       const z = base.z - Math.sin(base.h) * -off;
-      const block = new THREE.Mesh(new THREE.BoxGeometry(5, heights[i], 5), mat(colors[i], { shiny: 60 }));
-      block.position.set(x, base.y + heights[i] / 2, z);
-      block.rotation.y = base.h;
-      block.castShadow = block.receiveShadow = true;
-      const label = new THREE.Mesh(new THREE.PlaneGeometry(3, 3 * 0.375), new THREE.MeshBasicMaterial({ map: tex.label(String(i + 1), colors[i], '#1b1740', 128, 48), transparent: true }));
-      label.position.set(x + Math.sin(base.h + Math.PI) * 2.55, base.y + heights[i] / 2, z + Math.cos(base.h + Math.PI) * 2.55);
+      // A building block with an icing lid and a paper number on the front.
+      const block = new THREE.Mesh(new RoundedBoxGeometry(5, heights[i] - 0.1, 5, 3, 0.22), mat(colors[i], { shiny: 40 }));
+      block.position.set(x, base.y + heights[i] / 2 - 0.05, z);
+      const lid = new THREE.Mesh(new RoundedBoxGeometry(5.3, 0.36, 5.3, 3, 0.17), mat('#fff5e1'));
+      lid.position.set(x, base.y + heights[i] - 0.18, z);
+      block.rotation.y = lid.rotation.y = base.h;
+      for (const m of [block, lid]) m.castShadow = m.receiveShadow = true;
+      const label = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).scale(Math.min(1.7, heights[i] - 0.5), Math.min(1.7, heights[i] - 0.5), 1), new THREE.MeshStandardMaterial({ map: tex.label(String(i + 1), '#fff5e1', '#231f2b', 128, 128), roughness: 0.9 }));
+      label.position.set(x + Math.sin(base.h + Math.PI) * 2.52, base.y + (heights[i] - 0.36) / 2, z + Math.cos(base.h + Math.PI) * 2.52);
       label.rotation.y = base.h + Math.PI;
-      g.add(block, label);
+      g.add(block, lid, label);
       const k = race.karts[ki];
       if (k) {
         k.place3(x, base.y + heights[i], z, base.h + Math.PI);
@@ -715,7 +719,11 @@ export class GameView {
       cam.updateProjectionMatrix();
       this.fx.setScale(r.h * pr, cam.fov);
       if (r.kart >= 0) this.hideNear(cam, r.kart);
+      // Set after the projection is made, so it changes only how soon three's LODs step down: in half the height a
+      // thing looks as small as it would twice as far off.
+      cam.zoom = Math.min(1, r.h / this.height);
       this.renderer.render(this.scene, cam);
+      cam.zoom = 1;
     }
     this.post.end(views, this.time);
     this.count(dt);
@@ -1013,12 +1021,13 @@ export class GameView {
       }
     }
     this.cinemaAngle += dt * (podium ? 0.35 : 0.18);
-    const radius = podium ? 15 : 13 + Math.sin(this.cinemaT * 0.4) * 3;
-    const a = k.h + Math.PI + Math.sin(this.cinemaAngle) * 1.1;
+    const radius = podium ? 16.5 : 13 + Math.sin(this.cinemaT * 0.4) * 3;
+    // Round the back of a kart in a race, round the winners' faces on the podium.
+    const a = podium ? k.h + Math.sin(this.cinemaAngle) * 0.4 : k.h + Math.PI + Math.sin(this.cinemaAngle) * 1.1;
     const want = tmpV2.set(kp.x + Math.sin(a) * radius, kp.y + (podium ? 3.5 : 4.5), kp.z + Math.cos(a) * radius);
     if (this.cinemaT < dt * 1.5) this.cinema.position.copy(want);
     this.cinema.position.set(damp(this.cinema.position.x, want.x, 5, dt), damp(this.cinema.position.y, want.y, 4, dt), damp(this.cinema.position.z, want.z, 5, dt));
-    this.cinema.lookAt(kp.x, kp.y + 1.2, kp.z);
+    this.cinema.lookAt(kp.x, kp.y + (podium ? 0.4 : 1.2), kp.z);
     this.cinema.fov = podium ? 45 : 55;
   }
 

@@ -37,3 +37,9 @@ Newest last. One line per verified step; what is left is at the end.
 - Easy computers could never finish Garage at 50cc; fixed, with a test.
 - Comebacks measured and left alone: a 3 s mistake on lap 1 costs about one place among people.
 - Not even yet: Mochi and Ember win about 15 to 16%, Duckie 9%; the front grid slot 17%, the back 9%.
+
+## Karts and drivers merged
+- All three karts and all eight drivers are Blender models now.
+- Detail follows size on screen, so a quarter-screen view uses lighter models: the heaviest four-view capture went from 1.76 to 1.00 million triangles, another from 1.46 to 1.34. Draws 462 and 665. (Races differ from run to run, so these are not the same moment.)
+- Podium: the camera now shows the winners' faces (it was behind them), second and third stand on the side their labels are, and the blocks match the art bible.
+- Still to do: models are 14 MB, all loaded before the first race (the bible allows 12).

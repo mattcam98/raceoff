@@ -342,42 +342,6 @@ export const tex = {
       return finish(c, false, false);
     }),
 
-  glow: () =>
-    cached('glow', () => {
-      const { c, g } = canvas(64, 64);
-      const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-      grd.addColorStop(0, 'rgba(255,255,255,1)');
-      grd.addColorStop(0.3, 'rgba(255,255,255,0.7)');
-      grd.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = grd;
-      g.fillRect(0, 0, 64, 64);
-      return finish(c, false, false);
-    }),
-
-  puddle: (color: string) =>
-    cached(`puddle${color}`, () => {
-      const { c, g } = canvas(256, 256);
-      const r = rand(color.length * 7);
-      g.fillStyle = color;
-      g.beginPath();
-      // A wobbly blob.
-      const n = 14;
-      for (let i = 0; i <= n; i++) {
-        const a = (i / n) * Math.PI * 2;
-        const rr = 96 + r() * 26;
-        const x = 128 + Math.cos(a) * rr;
-        const y = 128 + Math.sin(a) * rr;
-        if (i === 0) g.moveTo(x, y);
-        else g.quadraticCurveTo(128 + Math.cos(a - 0.2) * (rr + 14), 128 + Math.sin(a - 0.2) * (rr + 14), x, y);
-      }
-      g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.35)';
-      g.beginPath();
-      g.ellipse(100, 90, 30, 12, -0.5, 0, Math.PI * 2);
-      g.fill();
-      return finish(c, false);
-    }),
-
   label: (text: string, bg: string, fg: string, w = 256, h = 64) =>
     cached(`label${text}${bg}${fg}${w}${h}`, () => {
       const { c, g } = canvas(w, h);
