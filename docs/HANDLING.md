@@ -216,7 +216,7 @@ The numbers above were tuned one mechanic at a time. This pass drove the karts t
 4. **The computers drove into rollers.** Garage's paint cans and Sandbox's football hit 3–4 computers a lap: 7.7 hazard hits a race at normal and 8.5 at hard; 28.7 on Garage, 5.7 of them a second hit within 3 s. The computers only timed stompers. For anything else they steered a little, often into the path.
    - *Change:* a computer checks whether holding its speed, or flooring it, meets a moving hazard within the next 0.9 s. It floors it if that gets through first, holds its speed if that does, and otherwise stops short and waits, never creeping into the path. After about 4 s of waiting it commits, so a roller that sweeps right up to where it stopped cannot hold it for ever. (It was 2 s, which gave up while a slow roller such as Sandbox's football still sat in its lane. Once a computer starts waiting it also keeps watching: before, every frame was a fresh roll against its awareness, and a miss floored it into the path, so easy computers hit hazards 7–17 times a race.) (Looking 1.2 s ahead with a wider margin stopped them too often: waiting cost more than the hits had. Swerving into the roller's open lane was tried too, and hit more.)
 5. **Top speed decided everything.** Each speed point was 1.5 m/s, 5% of top speed; handling, acceleration and weight together were worth about 1% in a time trial. Zip in the Racer won 30 of 48 rotated races (average place 1.7) and Mochi in the Buggy averaged 6.5. The steady thumb lapped 13% slower in the Mochi.
-   - *Change:* a speed point is now 0.6 m/s (the middle kart is unchanged), and handling scales how fast sparks charge. The steady thumb's spread across the eight line-up karts is now 3.9%, and rotated races average from 2.9 (Zip) to 5.9 (Mochi). Speed is still the strongest stat, as in Mario Kart, but no longer the only one.
+   - *Change:* a speed point is now 0.6 m/s (0.5 since December 2026; the middle kart is unchanged), and handling scales how fast sparks charge. The steady thumb's spread across the eight line-up karts is now 3.9%, and rotated races average from 2.9 (Zip) to 5.9 (Mochi). Speed is still the strongest stat, as in Mario Kart, but no longer the only one.
 
 **Before and after.**
 
@@ -245,6 +245,81 @@ The steady thumb, which never drifts, laps about 2% slower than before because i
 - **Items.** Balls hit about 40% of the time, the Seeker about 70%, oil 90% (someone eventually drives through it). The leader draws ball, oil and shield; the back draws the big items. Nothing stood out.
 - **Rubber-banding.** Against a steady thumb, computers ahead average 0.91 of top speed and those behind 0.97 (normal). The band fades with the gap, so a kart you catch is no longer held back.
 
+## December 2026: is every kart worth picking?
+
+Measured on 22 December 2026 with `scripts/balance.ts`, which races shuffled characters, bodies and grid slots and prints every number with a 95% interval. The same options always give the same report.
+
+```sh
+npx tsx scripts/balance.ts                          # everything, 60 to 80 s on 16 cores
+npx tsx scripts/balance.ts --races 24 --seed 7      # the "after" tables below
+npx tsx scripts/balance.ts --set racer.accel=0      # try a number without editing the roster
+```
+
+**How.** 3,888 eight-kart races before and as many after: 24 for each mix of six tracks, 50/100/150cc, items normal/frantic/off, and three kinds of driver. The drivers are hard computers, normal computers, and a *sloppy human*, who steers 200 ms late with a wandering error of about a fifth of full lock and rarely drifts. Before is seed 2 and after is seed 7; the candidates were compared on seed 3, so the result is not picked for its luck.
+
+**What was wrong.** The Racer gave up only a point of weight for a point of speed. Measured alone, a point of speed was worth 1.0 finishing places and one of handling 0.6, one of acceleration about 0.2 and two of weight about 0.15.
+
+| Wins per start (even is 12.5%) | Racer before | after | Buggy before | after | Monster before | after |
+|---|---|---|---|---|---|---|
+| **All 3,888 races** (±0.6) | 21.7% | 12.6% | 8.2% | 12.2% | 7.6% | 12.7% |
+| Average place (±0.04) | 3.66 | 4.58 | 4.89 | 4.44 | 4.95 | 4.48 |
+| Hard computers (±1.0) | 22.5% | 12.7% | 7.0% | 11.3% | 8.0% | 13.4% |
+| Normal computers | 23.5% | 13.7% | 7.3% | 11.4% | 6.7% | 12.4% |
+| Sloppy humans | 19.0% | 11.3% | 10.3% | 13.8% | 8.2% | 12.4% |
+| 50cc (±1.0) | 23.4% | 13.8% | 6.4% | 10.8% | 7.8% | 12.9% |
+| 100cc | 21.5% | 12.7% | 7.9% | 12.0% | 8.1% | 12.8% |
+| 150cc | 20.2% | 11.3% | 10.3% | 13.8% | 7.0% | 12.5% |
+| Breakfast (±1.4) | 23.0% | 12.3% | 8.4% | 12.9% | 6.1% | 12.3% |
+| Desk | 21.9% | 11.9% | 9.3% | 13.7% | 6.3% | 11.9% |
+| Bath | 21.8% | 13.8% | 8.4% | 12.4% | 7.3% | 11.3% |
+| Sandbox | 21.5% | 13.4% | 8.2% | 11.9% | 7.8% | 12.2% |
+| Toybox | 21.2% | 12.5% | 8.3% | 12.0% | 8.0% | 13.0% |
+| Garage | 20.8% | 11.6% | 6.5% | 10.2% | 10.2% | 15.6% |
+| Alone, hard, seconds over three laps against the average (±0.2) | −1.81 | −0.15 | +0.91 | +0.24 | +0.89 | −0.08 |
+
+| Character wins (±1.1) | Zip | Bonk | Volt | Duckie | Mochi | Hopper | Pebble | Ember |
+|---|---|---|---|---|---|---|---|---|
+| Before | 13.3% | 16.4% | 7.6% | 5.8% | 14.3% | 12.0% | 11.6% | 19.1% |
+| After | 12.6% | 12.6% | 10.6% | 9.0% | 15.9% | 10.8% | 12.5% | 16.2% |
+
+**What changed.**
+
+| | Before | After |
+|---|---|---|
+| Racer: speed / acceleration / handling / weight | +1 / 0 / 0 / −1 | +1 / −1 / −1 / −1 |
+| Buggy | −1 / +1 / +1 / −1 | −1 / +2 / +1 / −1 |
+| Monster | 0 / −1 / −1 / +2 | 0 / −1 / 0 / +2 |
+| Volt's and Duckie's handling | 3 and 4 | 4 and 5 |
+| Top speed for each speed point | 0.6 m/s | 0.5 m/s |
+| Acceleration, by stat | 0.95 + 0.22 × stat | 0.71 + 0.3 × stat |
+| Pull over the last 5.6 m/s to top speed | 9 m/s² for every kart | 5.6 × acceleration: 9 for an average kart, 5.7 to 12.4 |
+| Speed kept on rough ground | 0.48 + 0.025 × weight | 0.435 + 0.04 × weight |
+
+- **The average kart (all 3s) drives as before,** and so do race times: hard computers alone take 121.4 s for three laps (121.3 before).
+- **Body numbers alone were not enough.** With only the new body and character numbers the Buggy still won 9.8% and the Racer 15.0%, because acceleration barely counted: most of a race is spent in the last few m/s, where every kart pulled alike.
+- **Tracks still have favourites:** the Monster on Garage with its rough shortcut, the Buggy on twisty Desk and at 150cc, the Racer at 50cc, where few corners need slowing for.
+- **Ember and Mochi are still a little strong and Duckie a little weak.** None is far enough out to be worth another change.
+
+**Do the computers use each body?** Mostly. They work out corner speeds, spark timing and hazard gaps from the kart's own numbers. They never ram on purpose. Letting heavy computers barge through slow karts instead of dodging them was tried (2,592 races each way): the Monster's average place went from 4.46 to 4.50, no gain, so it was left out. Easy computers, checked separately (432 races), give 14.8 / 11.5 / 11.2% ±1.7; at 50cc they favour the Racer over the Buggy, 17.2% to 7.8% ±3.
+
+**A computer bug this turned up.** On Garage at 50cc no easy computer ever finished: held to 84% speed they could not clear the jump, and fell, were put back and fell again over 500 times a race. Computers are no longer held back on the run-up to a jump (`rubberBand` in `race.ts`). Hard and normal ones still fall there about once a race at 50cc: the gap leaves about a metre to spare at that speed.
+
+**Comebacks: measured, and left alone.** One sloppy human races seven rivals at a random grid slot, normal items, 216 races a row, after the changes. The mistake is a fall and two more seconds standing still.
+
+| | Against normal computers: place | Behind at the flag | Against seven sloppy humans: place | Behind at the flag |
+|---|---|---|---|---|
+| Nothing goes wrong | 6.3 ±0.3 | 5.3 s | 4.5 ±0.3 | 8.5 s |
+| Mistake on lap 1 | 6.4 ±0.3 | 5.7 s | 5.4 ±0.3 | 11.0 s |
+| Mistake on lap 3 | 7.5 ±0.2 | 8.4 s | 6.2 ±0.3 | 13.0 s |
+| 3% slower all race | 6.9 ±0.3 | 5.9 s | 5.2 ±0.3 | 10.7 s |
+| 6% slower all race | 7.4 ±0.2 | 8.3 s | 6.2 ±0.3 | 13.8 s |
+
+- A lap 1 mistake costs about 3 s. Against computers nearly all of it comes back by the flag; among people, who get no rubber-banding, about 1 s of it does. A driver who is simply slower stays behind.
+- With normal items, whoever leads after lap 1 wins 48% of races and after lap 2 65% (±3). Last place after lap 2 wins 0.2%.
+- First and second finish 2.2 s apart on average, with 4.8 changes of leader a race.
+
+**Limits.** These are computer drivers, not people. The sloppy human knows the racing line and brakes sensibly, so it says little about beginners who do not. Nobody has yet felt the slower-starting Racer (still the default body), the quicker Buggy or the Monster in a real race. The front grid slot wins 17% and the back one 9%; players start at the back in the first race of a cup. That was not changed.
+
 ## Checks
 
 - **`race.test.ts`** covers:
@@ -255,5 +330,6 @@ The steady thumb, which never drifts, laps about 2% slower than before because i
   - wall grazes vs square hits, sliding along a wall without sticking, and item rank by gap;
   - the drift's arcs covering the tracks' bends, and a DRIFT press kept through the air and up to speed;
   - computers, easy ones too, waiting for a roller instead of driving into it, including Sandbox's slow football, and top speed not deciding everything;
+  - no body averaging much better places or lap times than the others, each keeping its own strength, and slow computers clearing the jumps;
   - full eight-computer races on every track.
 - **Old vs new code** (`.scratch/compare.ts`): eight-computer races on the same seeds give winning times within about 3 s and similar spreads. Wall hits stay within seed-to-seed noise once the slipstream was tightened; an early, looser version boosted computer karts into corners.

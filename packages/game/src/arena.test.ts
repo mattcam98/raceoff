@@ -31,7 +31,8 @@ describe('arena', () => {
   });
 
   it('always warns before a ring drops', () => {
-    const a = make(2);
+    // Eight, since two can be done before the first ring goes.
+    const a = make(8);
     let radius = a.radius;
     let warned = 0;
     let drops = 0;

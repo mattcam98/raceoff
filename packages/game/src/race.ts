@@ -1174,7 +1174,8 @@ export class Race {
         if (k.dist > best) mul *= 1 - clamp((k.dist - best) / 220, 0, 1) * ai.skill.bandDown;
         else if (k.dist < worst) mul *= 1 + clamp((worst - k.dist) / 160, 0, 1) * ai.skill.bandUp;
       }
-      k.speedMul = mul;
+      // Nobody is held back on the run-up to a jump: slowed easy computers at 50cc could never clear Garage's gap.
+      k.speedMul = this.nearRamp(k.s) ? Math.max(mul, 1) : mul;
     }
   }
 

@@ -2,7 +2,7 @@ import { BODIES, CHARACTERS, TRACKS } from '@raceoff/shared';
 import { describe, expect, it } from 'vitest';
 import { drawItem, GIANT_BLAST_RADIUS, GIANT_PROTECT, itemRank } from './items';
 import { hazardAt } from './hazards';
-import { collideStatic, DRIFT_LEVELS, Kart, KART_RADIUS, kartParams, NO_INPUT, STEP, stepKart, type KartInput } from './kart';
+import { collideStatic, DRIFT_LEVELS, enginePull, Kart, KART_RADIUS, kartParams, NO_INPUT, STEP, stepKart, type KartInput } from './kart';
 import { rightX, rightZ, rng, wrapAngle } from './math';
 import { Race, type RacerSpec } from './race';
 import { colliderDistance, type Collider } from './track/build';
@@ -395,6 +395,20 @@ describe('computers', () => {
     }
     expect(hits).toBe(0);
   });
+
+  it('clear every jump however slow they are: easy computers at 50cc used to fall into Garage for ever', () => {
+    for (const id of ['desk', 'garage']) {
+      const race = new Race({ track: getTrack(id), racers: cpus(), laps: 1, cc: 50, items: 'off', difficulty: 'easy', seed: 4 });
+      let falls = 0;
+      while (!race.karts.every((k) => k.finished) && race.time < 120) {
+        race.step([]);
+        falls += race.events.filter((e) => e.t === 'fall').length;
+        race.events.length = 0;
+      }
+      expect(race.karts.every((k) => k.finished), id).toBe(true);
+      expect(falls, `${id} falls`).toBeLessThan(4);
+    }
+  });
 });
 
 describe('kart stats', () => {
@@ -405,6 +419,68 @@ describe('kart stats', () => {
     // came out 13% apart. Now about 6% faster, and the nimble kart's quicker sparks claw some of it back.
     expect(fast.maxSpeed / nimble.maxSpeed).toBeLessThan(1.07);
     expect(nimble.charge).toBeGreaterThan(fast.charge * 1.1);
+  });
+});
+
+/**
+ * A small, seeded cut of scripts/balance.ts. Before December 2026 the Racer averaged place 3.7 and won 22% of its
+ * starts, and in these short tests averaged place 3.0 and lapped 2.2% quicker than the average body. If a change to the driving trips these, run the script:
+ * it has the numbers (and error bars) this is too short to give.
+ */
+describe('body balance', () => {
+  const ids = BODIES.map((b) => b.id);
+
+  it('gives no body a run of better places in a full race', () => {
+    const places: Record<string, number[]> = Object.fromEntries(ids.map((b) => [b, []]));
+    for (let i = 0; i < 18; i++) {
+      // One character in every seat and the bodies moving round the grid, so the bodies are the only difference.
+      const character = ['zip', 'pebble'][i % 2];
+      const race = new Race({
+        track: getTrack(TRACKS[i % 6].id), racers: cpus().map((r, j) => ({ ...r, character, body: ids[(i + Math.floor(i / 6) + j) % 3] })), laps: 2,
+        cc: ([50, 100, 150] as const)[Math.floor(i / 6)], items: 'off', difficulty: 'hard', seed: i + 1,
+      });
+      while (!race.karts.every((k) => k.finished) && race.time < 300) {
+        race.step([]);
+        race.events.length = 0;
+      }
+      for (const k of race.karts) places[k.body].push(k.place);
+    }
+    for (const b of ids) {
+      const mean = places[b].reduce((a, p) => a + p, 0) / places[b].length;
+      expect(Math.abs(mean - 4.5), `${b} averages place ${mean.toFixed(2)}`).toBeLessThan(0.8);
+    }
+  });
+
+  it('gives no body a clear edge alone on the track', () => {
+    const total: Record<string, number> = Object.fromEntries(ids.map((b) => [b, 0]));
+    for (const t of TRACKS) {
+      for (const cc of [50, 100, 150] as const) {
+        for (const character of ['zip', 'pebble']) {
+          for (const body of ids) {
+            const race = new Race({ track: getTrack(t.id), racers: [{ ...cpus(1)[0], character, body }], laps: 1, cc, items: 'off', difficulty: 'hard', seed: 3 });
+            while (!race.karts[0].finished) race.step([]);
+            total[body] += race.time;
+          }
+        }
+      }
+    }
+    const mean = ids.reduce((a, b) => a + total[b], 0) / 3;
+    for (const b of ids) expect(Math.abs(total[b] / mean - 1), `${b} ${((total[b] / mean - 1) * 100).toFixed(2)}%`).toBeLessThan(0.015);
+  });
+
+  it('keeps each body its own strength', () => {
+    const [racer, buggy, truck] = ['racer', 'buggy', 'truck'].map((b) => kartParams('volt', b, 1));
+    expect(racer.maxSpeed).toBeGreaterThan(Math.max(buggy.maxSpeed, truck.maxSpeed));
+    for (const p of ['turn', 'grip', 'charge', 'accel'] as const) expect(buggy[p], p).toBeGreaterThan(Math.max(racer[p], truck[p]));
+    for (const p of ['mass', 'rough'] as const) expect(truck[p], p).toBeGreaterThan(Math.max(racer[p], buggy[p]) * 1.15);
+  });
+
+  it('makes acceleration count all the way to top speed', () => {
+    // The last few m/s used to come at the same rate for every kart.
+    const quick = kartParams('duckie', 'buggy', 1);
+    const slow = kartParams('bonk', 'truck', 1);
+    expect(enginePull(quick, 2) / enginePull(slow, 2)).toBeGreaterThan(1.5);
+    expect(enginePull({ ...quick, accel: 0.71 + 3 * 0.3 }, 2)).toBeCloseTo(9, 1);
   });
 });
 

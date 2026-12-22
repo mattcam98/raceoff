@@ -218,6 +218,7 @@ npm test              # simulation and server tests, including full computer rac
 npm run typecheck
 npm run e2e           # builds, then plays it in a real browser: a TV and up to four phones (e2e/)
 npx tsx scripts/trackmap.ts garage out.png   # a track's compiled map with a computer race traced over it
+npx tsx scripts/balance.ts                   # how fair the karts and characters are, over thousands of races (about a minute)
 ```
 
 The browser tests start the built server on a free port with a throwaway data

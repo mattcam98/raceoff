@@ -31,3 +31,9 @@ Newest last. One line per verified step; what is left is at the end.
 - Drift, boost, hits, shield, Sugar Rush, item boxes and all items redone from Blender models and flat paint shapes; nothing glows by adding light. Reduced motion reaches them all, and the blink after a hit is 2.5 a second (was 7; above 3 is unsafe for some people).
 - Four views on Breakfast Bend at 12 s: 704 draws, 1.13 million triangles (busier moments reached 950 to 1,070 draws in the agent's runs). Shader programs 104 to 49, all built on the first frame there.
 - 192 tests pass. Old shield mesh in `kartModel.ts`, `tex.glow` and `tex.puddle` go once the kart work is in.
+
+## Balance merged
+- Bodies won 21.7 / 8.2 / 7.6% of starts (Racer / Buggy / Monster) before, 12.6 / 12.2 / 12.7% after, over 3,888 races each. Checked again after merging on a seed not used before, 486 races: 12.8 / 12.4 / 12.3%, each within 1.6. Details in `HANDLING.md`.
+- Easy computers could never finish Garage at 50cc; fixed, with a test.
+- Comebacks measured and left alone: a 3 s mistake on lap 1 costs about one place among people.
+- Not even yet: Mochi and Ember win about 15 to 16%, Duckie 9%; the front grid slot 17%, the back 9%.
