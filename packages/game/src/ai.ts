@@ -76,10 +76,10 @@ export class AiDriver {
   constructor(
     private race: Race,
     private kart: Kart,
-    difficulty: Difficulty,
+    difficulty: Difficulty | Skill,
     private rand: Rng,
   ) {
-    this.skill = SKILLS[difficulty];
+    this.skill = typeof difficulty === 'string' ? SKILLS[difficulty] : difficulty;
     this.path = race.track.paths[0];
     this.wobblePhase = rand() * 100;
     this.personality = rand();
