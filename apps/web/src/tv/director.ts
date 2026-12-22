@@ -481,7 +481,8 @@ export class Director {
     dt = Math.max(0, Math.min(dt, 0.1));
     const race = this.race;
     const phase = this.state.phase;
-    const paused = this.state.paused;
+    // With no picture nobody can drive, whatever phase it is.
+    const paused = this.state.paused || this.view.lost;
 
     if (race && !paused) {
       if (phase === 'intro') {

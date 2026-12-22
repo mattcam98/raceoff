@@ -179,10 +179,19 @@ export class GameView {
   private shadowsDirty = true;
   /** Resize before the next frame is drawn. */
   private sizeDirty = false;
+  /** The graphics context is gone (a driver reset, a GPU crash): nothing can be drawn until the browser gives it back. */
+  lost = false;
+  onLost: (lost: boolean) => void = () => {};
+  private onContextLost = () => {
+    this.lost = true;
+    this.onLost(true);
+  };
   private onContextRestored = () => {
     this.shadowsDirty = true;
     // The room's reflections were baked on the GPU and went with the context: without this the scene goes dark.
     if (this.world) this.bakeEnvironment(this.world.theme);
+    this.lost = false;
+    this.onLost(false);
   };
   private confettiT = 0;
   /** Fired when the viewport layout changes, so the HUD can follow. */
@@ -203,6 +212,7 @@ export class GameView {
     this.renderer.info.autoReset = false;
     // The shadow map is drawn only when the scene changes; a restored context starts with it empty.
     canvas.addEventListener('webglcontextrestored', this.onContextRestored);
+    canvas.addEventListener('webglcontextlost', this.onContextLost);
     // Matrices are brought up to date once a frame, not once per viewport.
     this.scene.matrixWorldAutoUpdate = false;
     this.overview.layers.mask = ALL_BUT_TAGS;
@@ -619,6 +629,7 @@ export class GameView {
 
   render(alpha: number, dt: number) {
     this.time += dt;
+    if (this.lost) return;
     this.renderer.info.reset();
     if (this.sizeDirty) this.applySize();
     const race = this.race;
@@ -1052,6 +1063,7 @@ export class GameView {
   dispose() {
     this.unsubscribe();
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
+    this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
     this.world?.dispose();
     this.items?.dispose();
     for (const r of this.rigs) disposeTree(r.root);

@@ -68,6 +68,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
   const hudRef = useRef<HTMLDivElement>(null);
   const [director, setDirector] = useState<Director | null>(null);
   const [sound, setSound] = useState(audioReady());
+  const [lost, setLost] = useState(false);
   const [, go] = useLocation();
   // The corner buttons get out of the way once nobody is at the mouse.
   const [idle, setIdle] = useState(false);
@@ -92,6 +93,16 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
     const view = new GameView(canvas);
     const hud = new Hud(hudRef.current!);
     const d = new Director(link, view, hud);
+    // No picture: hold the race until it is back, unless someone had paused it already or nobody is looking.
+    let held = false;
+    view.onLost = (gone) => {
+      setLost(gone);
+      const st = d.getState();
+      if (gone) {
+        held = !st.paused && (st.phase === 'race' || st.phase === 'intro');
+        if (held) d.setPaused(true);
+      } else if (held && !document.hidden) d.setPaused(false);
+    };
     d.begin();
     setDirector(d);
     // A handle for poking at the game from the console while developing.
@@ -128,7 +139,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
       // Keyboard players never click: any key unlocks the sound too.
       if (!audioReady()) enableSound();
       if (e.code === 'KeyF' && !e.repeat) toggleFullscreen();
-      if ((e.code === 'Escape' || e.code === 'KeyP') && director) {
+      if ((e.code === 'Escape' || e.code === 'KeyP') && director && !lost) {
         const st = director.getState();
         if (st.phase === 'race' || st.phase === 'intro') director.setPaused(!st.paused);
       }
@@ -144,7 +155,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onHide);
     };
-  }, [director]);
+  }, [director, lost]);
 
   const enableSound = () => {
     void unlockAudio().then(() => {
@@ -184,6 +195,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
       <canvas ref={canvasRef} className="tv__canvas" />
       <div ref={hudRef} className="tv__hud" />
       {director && snap?.room && <TvOverlay director={director} link={link} room={snap.room} />}
+      {lost && <Restoring />}
       {snap?.status === 'reconnecting' && <span className="pill pill--warn tv__status">Reconnecting…</span>}
       <div className={`tv__corner${idle && sound ? ' is-idle' : ''}`}>
         {!sound && (
@@ -194,6 +206,28 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
         <button className="pill pill--icon" onClick={toggleFullscreen} title="Full screen (F)" aria-label="Full screen">
           <Icon name="fullscreen" />
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** Shown while the browser has taken the graphics away. It usually gives them back in a moment; if not, offer a reload. */
+function Restoring() {
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setStuck(true), 5000);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <div className="modal tv__restoring" role="alert">
+      <div className="modal__card">
+        <h2>Restoring picture…</h2>
+        <p>{stuck ? 'The picture has not come back. Reloading keeps the room and its players, but the race starts over.' : 'The race is on hold.'}</p>
+        {stuck && (
+          <button className="btn btn--go" autoFocus onClick={() => window.location.reload()}>
+            Reload
+          </button>
+        )}
       </div>
     </div>
   );
