@@ -243,7 +243,7 @@ function Restoring() {
     <div className="modal tv__restoring" role="alert">
       <div className="modal__card">
         <h2>Restoring picture…</h2>
-        <p>{stuck ? 'The picture has not come back. Reloading keeps the room and its players, but the race starts over.' : 'The race is on hold.'}</p>
+        <p>{stuck ? 'The picture has not come back. Reloading keeps the room and its players, but goes back to the lobby.' : 'Everything is on hold until it is back.'}</p>
         {stuck && (
           <button className="btn btn--go" autoFocus onClick={() => window.location.reload()}>
             Reload

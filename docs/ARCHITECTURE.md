@@ -92,7 +92,9 @@ without anyone spending long behind a wall.
   Cameras: chase (one per player: it trails the slide in a drift, leans toward
   the inside, banks a little, dips on landings and widens on boosts; it comes in
   past any solid prop between it and the kart, watches a fall from the edge
-  rather than diving after it, and leaves out karts right in front of its lens),
+  rather than diving after it, leaves out karts right in front of its lens, and
+  rises to look over a wall rather than sit in it; with reduced motion it holds
+  still: no shake, roll, zoom or speed blur),
   shared table-top (framing the box round the players by the lens and the
   screen's shape), the intro (a crane round the whole table, then a swoop down
   behind the grid), and a cinematic orbit for the lobby's demo race, results and
@@ -103,6 +105,12 @@ without anyone spending long behind a wall.
   vignette and a per-theme grade, which also does the Neutral tone mapping and
   sRGB output and dithers after them. Every shader a race can need is compiled
   while the track is built, not mid-race.
+- If the browser takes the WebGL context away, the view says so (`onLost`), the
+  race holds under a "Restoring picture" notice, and carries on when it is back.
+  A closed room gives its context back at once: a browser only keeps so many.
+- `lib/options.ts` keeps this TV's own options on the device (picture, camera
+  motion, volumes, mute); the pause menu and keys set them, the view and the
+  sound follow them.
 - `quality.ts` decides how good the picture is (no WebGL, so it is tested on its
   own). Levels are budgets of real drawn pixels plus effects, and a slow machine
   walks down them: resolution first, then depth of field, multisampling and
