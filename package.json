@@ -19,7 +19,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "npm run build && playwright test -c e2e",
-    "shoot": "npm run build --silent && tsx scripts/shoot.ts"
+    "shoot": "npm run build --silent && tsx scripts/shoot.ts",
+    "loadtest": "npm run build -w @raceoff/server --silent && tsx scripts/loadtest.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

@@ -235,3 +235,7 @@ the build, and `--url http://localhost:5174` uses a running `npm run dev`.
 game's own code. Time things with nothing else running: `machineBusyPercent`
 says how busy the whole processor was, and much above 20 the times are not to
 be trusted, the slowed-down ones least of all.
+
+`npm run loadtest` starts a server and fills ten rooms with phones sending 60
+inputs a second each, and reports how many reached their TV and how long the
+relay took (`--rooms`, `--phones`, `--rate`, `--seconds`).
