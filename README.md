@@ -239,3 +239,6 @@ be trusted, the slowed-down ones least of all.
 `npm run loadtest` starts a server and fills ten rooms with phones sending 60
 inputs a second each, and reports how many reached their TV and how long the
 relay took (`--rooms`, `--phones`, `--rate`, `--seconds`).
+
+Every push runs the type check, unit tests, build, `npm audit` and the browser
+tests on GitHub (`.github/workflows/ci.yml`).
