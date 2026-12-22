@@ -1,5 +1,7 @@
 # RaceOff art bible
 
+Reference boards: [colour](art/board-colour.jpg), [form and material](art/board-form.jpg), [interface](art/board-interface.jpg). Their source is `art/boards.html`.
+
 This is the visual target for every model, texture, light, effect and screen in the game. If something here and something on screen disagree, one of them is a bug.
 
 ## The idea in one line
