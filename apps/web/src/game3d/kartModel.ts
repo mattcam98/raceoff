@@ -792,6 +792,8 @@ function rocketBooster() {
 /** Where things sit on each modelled body; the shapes themselves are in art/blender/kart_*.py. */
 const BODIES: Record<string, Omit<BodyParts, 'shell' | 'exhausts'> & { exhausts: [number, number, number][]; plate: [number, number, number]; wheel: string }> = {
   racer: { wheelR: 0.42, wheelW: [0.36, 0.46], front: [0.88, 0.95], rear: [0.92, -0.95], seatY: 0.56, wheelAt: [0, 0.98, 0.28], knobbly: false, exhausts: [[-0.33, 0.49, -1.84], [0.33, 0.49, -1.84]], plate: [0, 0.4, -1.7], wheel: 'wheel_slick' },
+  buggy: { wheelR: 0.55, wheelW: [0.42, 0.5], front: [0.88, 0.85], rear: [0.92, -0.85], seatY: 0.78, wheelAt: [0, 1.2, 0.36], knobbly: true, exhausts: [[0, 0.55, -1.72]], plate: [0, 0.84, -1.33], wheel: 'wheel_knobbly' },
+  truck: { wheelR: 0.7, wheelW: [0.52, 0.58], front: [0.98, 1.0], rear: [0.98, -1.0], seatY: 1.34, wheelAt: [0, 1.76, 0.22], knobbly: true, exhausts: [[-0.6, 2.18, -1.2], [0.6, 2.18, -1.2]], plate: [0, 1.06, -1.78], wheel: 'wheel_knobbly' },
 };
 
 /** The modelled driver as one mesh of rigid pieces under `sprung`, its bones hung on the usual driver and head pivots. */

@@ -111,6 +111,8 @@ def racer_paint(px, p, n, ao):
 
 if __name__ == '__main__':
     reset()
+    # Dim and deep: brighter, the game's tone mapping turns red lights pink.
+    LOOKS['tail'] = Look('#e0060e', 0.25, glow=0.16, edge=0, ao=0.2)
     LOOKS['paint'] = Look('#ffffff', 0.32, mask='main', paint=racer_paint)
     forge('kart_racer', parts(), size=1024, lods=(0.35, 0.1), pivots=dict(steering=(3, 0, 0)))
     preview('kart_racer', dist=6.4, look_at=(0, 0.45, 0), views=[(35, 20), (205, 24)])
