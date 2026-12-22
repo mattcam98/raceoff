@@ -29,14 +29,14 @@ def build():
     P.append(Part('head', 'plaster', h(pad), ((-0.1, 1.02, -0.56), (0.46, 1.58, -0.05)), 0.0105, 340))
 
     looks = eyes(P, piv, (0.2, 0.355, 0.31), 0.128, iris='#5a3012', iris_r=0.86, pupil_r=0.56, look=(-0.1, 0.0))
-    looks['gum'] = mouths(P, piv, head, 0.06, w=0.17, lift=0.075, mat='nose', cat=True)
+    looks['gum'] = mouths(P, piv, head, 0.06, w=0.17, lift=0.075, mat='nose', cat=True, z=(0.36, 0.8))
 
     # ---- body: all shoulders, in a quilted body-warmer.
     trunk = union(place(ellipsoid(0.4, 0.4, 0.31), (0, 0.3, 0.02)), place(ellipsoid(0.42, 0.2, 0.27), (0, 0.55, -0.01)), k=0.12)
-    legs = mirror(union(capsule((0.2, 0.1, 0.12), (0.23, 0.13, 0.5), 0.17, 0.15), capsule((0.23, 0.13, 0.5), (0.22, 0.07, 0.74), 0.15, 0.15), k=0.06))
+    legs = mirror(union(capsule((0.2, 0.1, 0.12), (0.23, 0.07, 0.5), 0.17, 0.145), capsule((0.23, 0.07, 0.5), (0.22, 0.03, 0.74), 0.145, 0.15), k=0.06))
     fur = union(place(ellipsoid(0.37, 0.2, 0.31), (0, 0.08, 0.04)), legs, place(sphere(0.11), (0, 0.12, -0.33)), k=0.08)
     P.append(Part('torso', 'fur', fur, ((-0.5, -0.16, -0.46), (0.5, 0.34, 0.94)), 0.0135, 620))
-    P.append(Part('torso', 'pad', mirror(place(ellipsoid(0.115, 0.115, 0.03), (0.22, 0.08, 0.875))), ((-0.36, -0.06, 0.82), (0.36, 0.22, 0.94)), 0.0105, 160))
+    P.append(Part('torso', 'pad', mirror(place(ellipsoid(0.115, 0.115, 0.03), (0.22, 0.04, 0.875))), ((-0.36, -0.1, 0.82), (0.36, 0.18, 0.94)), 0.0105, 160))
 
     def quilt(p):
         # Fat rolls of wadding with a stitched valley between each.
@@ -55,7 +55,7 @@ def build():
         q = p - np.array([NECK])
         x, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
         flock(px, p, 0.1, 18)
-        snout = 1 - step(0.98, 1.02, np.sqrt((x / 0.285) ** 2 + ((y - 0.14) / 0.185) ** 2) + 9 * (z < 0.25))
+        snout = 1 - step(0.98, 1.02, np.sqrt((x / 0.285) ** 2 + ((y - 0.14) / 0.185) ** 2) + 9 * (z < 0.12))
         blend(px, snout, TAN)
         inner = (1 - step(0.095, 0.11, np.hypot(x - 0.44, y - 0.71))) * step(0.0, 0.02, z)
         blend(px, inner, TAN)

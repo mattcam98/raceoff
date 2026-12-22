@@ -27,7 +27,7 @@ Work in game axes: x to the kart's left, y up, z forward.
 
 ## Conventions the game relies on
 
-- **Drivers** (`char_<id>`): nodes `torso head eyeL eyeR lidL lidR mouth mouth_open mouth_ow arm fore hand`, optional `tail` and `extra`. Seat at the origin, neck at `NECK`, facing +z. `arm fore hand` hang along -y from their joint and are mirrored for the other side. Aim for the head's middle at y 1.1 and half a unit in radius.
+- **Drivers** (`char_<id>`): nodes `torso head eyeL eyeR lidL lidR mouth mouth_open mouth_ow arm fore hand`, optional `tail`, `extra` (a scarf: it droops, then streams), `wingL wingR` (they beat) and `windup` (turns about z). Seat at the origin, neck at `NECK`, facing +z. `arm fore hand` hang along -y from their joint and are mirrored for the other side. Aim for the head's middle at y 1.1 and half a unit in radius.
 - **Kart bodies** (`kart_<id>`): nodes `shell`, `steering` (flat in x/y, radius 0.2). Where wheels, seat and exhausts go is in `BODIES` in `kartModel.ts`.
 - **Wheels**: node `wheel`, axle along x, radius 1, 1.04 wide, outer face to +x.
 - **Barriers** (`wall_<style>`): pieces `a`, `b`, ... running along z, standing on y = 0, at most 1.8 tall. How they repeat is in `BARRIERS` in `world.ts`.
@@ -36,6 +36,9 @@ Work in game axes: x to the kart's left, y up, z forward.
 
 ## Traps
 
+- A dark band across an eye, or the ghost of one mouth on another: two pieces lie closer together than the bake can tell apart. Model one of them to the side with `aside` in `toy.py`; it is put back afterwards.
+- Feet through a bonnet: on the Racer, nothing further forward than z 0.5 may stand higher than y 0.2.
+- Nothing on a driver below y 0.75 is seen from behind, unless it is wider than the seat or behind it.
 - "nothing inside its box": the box misses the shape.
 - Dark holes in the bake: the rough surface sticks out further than the bake can reach. Raise `extrude`.
 - A mark buried in a surface: place it with `decal`, or find the surface with `surface_z`.

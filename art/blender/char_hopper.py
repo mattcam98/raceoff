@@ -43,9 +43,9 @@ def build():
 
     # ---- body: a pear, with long folded legs and a pale belly.
     trunk = union(place(ellipsoid(0.36, 0.34, 0.3), (0, 0.27, 0.02)), place(ellipsoid(0.32, 0.2, 0.25), (0, 0.55, 0.02)), k=0.14)
-    legs = mirror(union(capsule((0.2, 0.08, 0.05), (0.29, 0.25, 0.42), 0.16, 0.115), capsule((0.29, 0.25, 0.42), (0.22, 0.04, 0.66), 0.105, 0.08), k=0.05))
-    foot = mirror(union(*[union(capsule((0.22, 0.02, 0.66), (0.22 + dx, 0.16 - abs(dx) * 0.4, 0.86), 0.055, 0.04), place(sphere(0.055), (0.22 + dx, 0.17 - abs(dx) * 0.4, 0.87)), k=0.02) for dx in (-0.1, 0.0, 0.1)], k=0.04))
-    P.append(Part('torso', 'skin', union(trunk, legs, foot, k=0.07), ((-0.5, -0.1, -0.34), (0.5, 0.82, 0.96)), 0.0135, 1250))
+    legs = mirror(union(capsule((0.2, 0.08, 0.05), (0.29, 0.25, 0.42), 0.16, 0.115), capsule((0.29, 0.25, 0.42), (0.22, 0.02, 0.66), 0.105, 0.08), k=0.05))
+    foot = mirror(union(*[union(capsule((0.22, 0.02, 0.66), (0.22 + dx, 0.08, 0.88 - abs(dx) * 0.4), 0.055, 0.04), place(sphere(0.055), (0.22 + dx, 0.08, 0.89 - abs(dx) * 0.4)), k=0.02) for dx in (-0.1, 0.0, 0.1)], k=0.04))
+    P.append(Part('torso', 'skin', union(trunk, legs, foot, k=0.07), ((-0.5, -0.1, -0.34), (0.5, 0.82, 0.98)), 0.0135, 1250))
     # A bow tie, because one dresses for the podium.
     bow = union(mirror(place(both(front([(0.0, 0.03), (0.17, 0.095), (0.17, -0.095), (0.0, -0.03)], -0.035, 0.035, 0.035), k=0), (0.02, 0.6, 0.31), (0, 0.25, 0))), place(rbox(0.04, 0.045, 0.045, 0.03), (0, 0.6, 0.325)), k=0.012)
     P.append(Part('torso', 'gem', bow, ((-0.24, 0.48, 0.18), (0.24, 0.72, 0.42)), 0.0095, 300))

@@ -200,7 +200,7 @@ export function animateKart(rig: KartRig, k: Kart, p: THREE.Vector3, h: number, 
 }
 
 /** Lid angles: wide open, narrowed in concentration, shut. */
-const LID = { wide: -0.95, open: -0.6, squint: -0.28, shut: 0.95 };
+const LID = { wide: -1.2, open: -0.85, squint: -0.35, shut: 0.95 };
 const shown = (o: THREE.Object3D, on: boolean) => o.scale.setScalar(on ? 1 : 1e-4);
 
 /** A modelled driver's face, arms, tail and scarf. */

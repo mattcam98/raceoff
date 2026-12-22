@@ -58,11 +58,11 @@ def build():
     P.append(Part('torso', 'suit', trunk, ((-0.42, 0.06, -0.36), (0.42, 0.86, 0.36)), 0.0125, 620))
     neck = union(*[place(torus(0.15, 0.035), (0, 0.76 + i * 0.045, 0)) for i in range(3)])
     P.append(Part('torso', 'steel', neck, ((-0.2, 0.7, -0.2), (0.2, 0.92, 0.2)), 0.012, 240))
-    legs = mirror(union(*[place(torus(0.09, 0.045), (0.18 + i * 0.004, 0.12, 0.14 + i * 0.075), (math.pi / 2, 0, 0)) for i in range(8)], capsule((0.17, 0.12, 0.05), (0.2, 0.12, 0.7), 0.1), k=0.02))
+    legs = mirror(union(*[place(torus(0.09, 0.045), (0.18 + i * 0.004, 0.08, 0.14 + i * 0.075), (math.pi / 2, 0, 0)) for i in range(8)], capsule((0.17, 0.1, 0.05), (0.2, 0.08, 0.7), 0.1), k=0.02))
     hips = place(rbox(0.31, 0.13, 0.26, 0.09), (0, 0.06, 0.02))
     P.append(Part('torso', 'bellows', union(legs, hips, k=0.02), ((-0.4, -0.12, -0.3), (0.4, 0.32, 0.8)), 0.0135, 700))
-    boots = mirror(union(place(rbox(0.13, 0.1, 0.17, 0.06), (0.2, 0.09, 0.84), (-0.45, 0, 0)), place(cylinder(0.14, 0.05, 0.02), (0.2, 0.12, 0.69), (math.pi / 2, 0, 0)), k=0.02))
-    P.append(Part('torso', 'red', boots, ((-0.38, -0.1, 0.6), (0.38, 0.34, 1.08)), 0.0125, 340))
+    boots = mirror(union(place(rbox(0.13, 0.1, 0.17, 0.06), (0.2, 0.02, 0.82), (-0.1, 0, 0)), place(cylinder(0.12, 0.05, 0.02), (0.2, 0.05, 0.69), (math.pi / 2, 0, 0)), k=0.02))
+    P.append(Part('torso', 'red', boots, ((-0.38, -0.14, 0.6), (0.38, 0.34, 1.08)), 0.0125, 340))
     P.append(Part('torso', 'steel', mirror(place(ellipsoid(0.13, 0.12, 0.13), (0.34, 0.62, 0.02))), ((-0.5, 0.48, -0.14), (0.5, 0.76, 0.18)), 0.0125, 220))
 
     # ---- the key: two great loops on a shaft, turned by the game.

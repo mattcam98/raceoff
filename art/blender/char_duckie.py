@@ -61,8 +61,8 @@ def build():
     thighs = mirror(capsule((0.16, 0.12, 0.14), (0.2, 0.12, 0.58), 0.14, 0.09))
     body = groove(union(body, thighs, k=0.08), plane((0, 0, 1), -0.02), 0.012, 0.008)
     P.append(Part('torso', 'skin', body, ((-0.46, -0.1, -0.38), (0.46, 0.86, 0.74)), 0.0135, 760))
-    web = union(place(ellipsoid(0.075, 0.14, 0.045), (0.2, 0.2, 0.74)), *[capsule((0.2, 0.1, 0.72), (0.2 + dx, 0.29 - abs(dx) * 0.3, 0.77), 0.05, 0.04) for dx in (-0.1, 0.0, 0.1)], capsule((0.2, 0.12, 0.55), (0.2, 0.1, 0.72), 0.06), k=0.05)
-    P.append(Part('torso', 'bill', mirror(web), ((-0.42, -0.02, 0.5), (0.42, 0.38, 0.86)), 0.0125, 460))
+    web = union(place(ellipsoid(0.085, 0.045, 0.13), (0.2, 0.07, 0.78)), *[capsule((0.2, 0.08, 0.7), (0.2 + dx, 0.12, 0.89 - abs(dx) * 0.3), 0.05, 0.045) for dx in (-0.1, 0.0, 0.1)], capsule((0.2, 0.12, 0.55), (0.2, 0.08, 0.72), 0.06), k=0.05)
+    P.append(Part('torso', 'bill', mirror(web), ((-0.42, -0.04, 0.5), (0.42, 0.26, 0.98)), 0.0125, 460))
     # The bath plug, on its chain.
     chain = place(torus(0.265, 0.024), (0, 0.69, 0.03), (0.32, 0, 0))
     P.append(Part('torso', 'chain', chain, ((-0.32, 0.54, -0.28), (0.32, 0.84, 0.34)), 0.0095, 360))
@@ -70,9 +70,9 @@ def build():
     P.append(Part('torso', 'plug', plug, ((-0.13, 0.34, 0.24), (0.13, 0.64, 0.4)), 0.0095, 200))
 
     # ---- tail: a perky upturned point behind the seat.
-    tail = union(capsule((0, 0.22, -0.26), (0, 0.4, -0.56), 0.15, 0.14), capsule((0, 0.4, -0.56), (0, 1.0, -0.76), 0.17, 0.04), k=0.1)
-    fan = mirror(capsule((0.08, 0.36, -0.54), (0.17, 0.72, -0.7), 0.12, 0.05))
-    P.append(Part('tail', 'skin', union(tail, fan, k=0.06), ((-0.32, 0.02, -0.88), (0.32, 1.1, -0.1)), 0.0125, 420))
+    # One broad scoop: separate feathers look like fingers from behind.
+    tail = union(capsule((0, 0.2, -0.24), (0, 0.4, -0.52), 0.17, 0.21), capsule((0, 0.4, -0.52), (0, 0.86, -0.8), 0.21, 0.045), k=0.12)
+    P.append(Part('tail', 'skin', tail, ((-0.28, -0.02, -0.92), (0.28, 0.98, -0.04)), 0.0125, 340))
     piv['tail'] = (0, 0.25, -0.26)
     limb(P, piv, 'skin', 'skin', fat=1.0)
 

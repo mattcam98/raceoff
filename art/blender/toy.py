@@ -135,7 +135,7 @@ def h(f):
 
 
 def mouths(parts, pivots, face, y, w=0.17, lift=0.05, mat='ink', cat=False, z=(0.1, 0.8), s=1.0):
-    """The three mouths, laid on surface `face` (head space) at height `y`. `cat` gives the two-lobed smile."""
+    """The three mouths, laid on surface `face` (head space) at height `y`. `cat` gives the two-lobed smile; `z` keeps them off whatever is behind the chin."""
     f, t = h(face), NECK[1] + y
     for m in ('mouth', 'mouth_open', 'mouth_ow'):
         pivots[m] = NECK

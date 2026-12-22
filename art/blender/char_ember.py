@@ -39,12 +39,12 @@ def build():
 
     # ---- body: a round belly plated in sand, stub feet with gilded claws.
     trunk = union(place(ellipsoid(0.34, 0.37, 0.3), (0, 0.3, 0.02)), place(ellipsoid(0.31, 0.2, 0.24), (0, 0.57, 0)), k=0.12)
-    legs = mirror(union(capsule((0.18, 0.1, 0.08), (0.22, 0.14, 0.52), 0.165, 0.12), place(ellipsoid(0.12, 0.15, 0.13), (0.21, 0.12, 0.72)), k=0.06))
+    legs = mirror(union(capsule((0.18, 0.1, 0.08), (0.22, 0.08, 0.52), 0.165, 0.115), place(ellipsoid(0.125, 0.12, 0.14), (0.21, 0.05, 0.72)), k=0.06))
     hide = union(trunk, legs, k=0.08)
     plates = groove(hide, lambda p: np.where((p[..., 2] > 0.1) & (np.abs(p[..., 0]) < 0.19), (np.abs((p[..., 1] * 9.5) % 1 - 0.5)) / 9.5, 1.0), 0.018, 0.016)
     P.append(Part('torso', 'skin', plates, ((-0.46, -0.12, -0.36), (0.46, 0.84, 0.92)), 0.0135, 1000))
-    claws = mirror(union(*[capsule((0.21 + dx, 0.17 - abs(dx), 0.8), (0.21 + dx * 1.15, 0.22 - abs(dx), 0.9), 0.036, 0.014) for dx in (-0.075, 0, 0.075)]))
-    P.append(Part('torso', 'gilt', claws, ((-0.36, 0.02, 0.74), (0.36, 0.28, 0.94)), 0.0095, 200))
+    claws = mirror(union(*[capsule((0.21 + dx, 0.09 - abs(dx) * 0.6, 0.81), (0.21 + dx * 1.15, 0.1 - abs(dx) * 0.6, 0.92), 0.036, 0.014) for dx in (-0.075, 0, 0.075)]))
+    P.append(Part('torso', 'gilt', claws, ((-0.36, -0.03, 0.74), (0.36, 0.18, 0.96)), 0.0095, 200))
 
     # ---- wings: cloth stretched on three bent wires. Each is its own node, so they can beat.
     web = [(0.1, 0.5), (0.2, 0.76), (0.44, 1.08), (0.86, 1.24), (0.98, 1.2), (0.86, 0.98), (0.78, 0.86), (0.68, 0.84), (0.62, 0.68), (0.54, 0.58), (0.43, 0.6), (0.34, 0.48), (0.22, 0.4)]
@@ -82,7 +82,7 @@ def build():
         blend(px, 0.75 * step(0.46, 0.62, y + 0.12 * (z < 0)) * (1 - step(0.05, 0.3, z)) * on_head * (0.6 + 0.4 * s), DEEP)
         blend(px, (1 - step(0.07, 0.085, y - 0.02 * np.sin(x * 9))) * step(0.0, 0.03, z) * on_head, SAND)
         blend(px, (1 - step(0.94, 1.0, np.hypot(p[:, 0] / 0.225, (p[:, 1] - 0.34) / 0.38))) * (p[:, 2] > 0.1) * (p[:, 2] < 0.42) * ~on_head, SAND)
-        blend(px, step(0.8, 0.82, p[:, 2]) * ~on_head * (1 - step(0.07, 0.08, np.hypot(np.abs(p[:, 0]) - 0.21, p[:, 1] - 0.09))), SAND)
+        blend(px, step(0.8, 0.82, p[:, 2]) * ~on_head * (1 - step(0.07, 0.08, np.hypot(np.abs(p[:, 0]) - 0.21, p[:, 1] - 0.03))), SAND)
 
     def sail(px, p, n, ao):
         # Deckchair stripes fanning from the shoulder, and a square darned with thread.
