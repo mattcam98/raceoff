@@ -210,3 +210,16 @@ export class Arena {
 }
 
 const QUIET: StepEvents = { wall() {}, boost() {}, land() {}, drift() {}, fall() {} };
+
+/**
+ * Drive the way a stick is pushed, as seen from above, rather than left and right of the kart: with one camera for
+ * everybody, a kart coming towards you would otherwise steer the wrong way round.
+ */
+export function steerToward(k: Kart, x: number, z: number, drift = false): KartInput {
+  const push = Math.hypot(x, z);
+  if (push < 0.25) return { ...NO_INPUT, brake: k.speed > 3 };
+  const want = wrapAngle(headingOf(x, z) - k.h);
+  // Pointed behind it: shed speed to come round tightly.
+  const brake = Math.abs(want) > 2 && k.speed > 9;
+  return { ...NO_INPUT, steer: clamp(-want * 1.8, -1, 1), gas: !brake, brake, drift };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Arena, ARENA } from './arena';
+import { Arena, ARENA, steerToward } from './arena';
 import { NO_INPUT, STEP } from './kart';
 
 const CAST = ['zip', 'bonk', 'volt', 'duckie', 'mochi', 'hopper', 'pebble', 'ember'];
@@ -81,5 +81,22 @@ describe('arena', () => {
   it('plays out the same way from the same seed', () => {
     const sum = (a: Arena) => JSON.stringify([a.time, a.out, a.karts.map((k) => [k.x, k.z])]);
     expect(sum(run(make(6, 7), 20))).toBe(sum(run(make(6, 7), 20)));
+  });
+
+  it('drives where it is pointed, whichever way the kart faces', () => {
+    for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = make(2, 1, 2);
+      a.karts[0].place3(-x * 12, 0, -z * 12, 0.4);
+      a.karts[1].place3(z * 14, 0, x * 14, 0);
+      for (let t = 0; t < ARENA.countdown + 2.4; t += STEP) {
+        a.setInput(0, steerToward(a.karts[0], x, z));
+        a.step();
+      }
+      const k = a.karts[0];
+      // Two seconds is enough to come right round from facing the wrong way, and then go straight.
+      expect((k.vx * x + k.vz * z) / k.planarSpeed).toBeGreaterThan(0.98);
+      expect(k.planarSpeed).toBeGreaterThan(8);
+    }
+    expect(steerToward(make(2).karts[0], 0, 0).gas).toBe(false);
   });
 });

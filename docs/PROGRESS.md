@@ -20,3 +20,7 @@ Newest last. One line per verified step; what is left is at the end.
 - Fixed while combining them: pages answered 500 under a dotted folder; the pause before a screen takes taps ran slow on a slow TV; the rate-limit test could fail on a busy computer.
 - Reference boards in `docs/art/`.
 - Arena prototype rules (`packages/game/src/arena.ts`), measured with `scripts/arena-stats.ts`.
+
+## Developer panel and arena page
+- F5 panel (`apps/web/src/tv/dev/`): speed, phones, picture, driving, computers, race. Checked in a browser during a real race: changed top speed takes hold at once, a quarter speed moves the race 0.52 s in 2 s, F5 closes it again. Races it touched send no records (tested).
+- Arena prototype playable at `/arena`; what it showed and what only people can answer is in `ARENA.md`.
