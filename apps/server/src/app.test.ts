@@ -635,6 +635,7 @@ describe('the web app', () => {
     mkdirSync(join(web, 'models'), { recursive: true });
     writeFileSync(join(web, 'index.html'), '<p>RaceOff</p>');
     writeFileSync(join(web, 'models', 'kart.json'), '{}');
+    writeFileSync(join(web, 'models', 'kart.glb'), Buffer.alloc(50_000));
     const other = await createApp(loadConfig({ DATA_DIR: '', LOG_LEVEL: 'error', WEB_DIR: web } as NodeJS.ProcessEnv));
     try {
       await new Promise<void>((r) => other.server.listen(0, r));
@@ -644,6 +645,7 @@ describe('the web app', () => {
       expect(await page.text()).toContain('RaceOff');
       // A model is three files that must match, under names that do not change between versions.
       expect((await fetch(`${at}/models/kart.json`)).headers.get('cache-control')).toBe('no-cache');
+      expect((await fetch(`${at}/models/kart.glb`)).headers.get('content-encoding')).toMatch(/gzip|br/);
     } finally {
       await other.close();
       rmSync(dir, { recursive: true });

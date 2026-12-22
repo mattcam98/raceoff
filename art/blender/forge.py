@@ -526,7 +526,7 @@ def lin(hexa):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
-def save(name, rgb, quality=90, fmt='WEBP'):
+def save(name, rgb, quality=82, fmt='WEBP'):
     h, w = rgb.shape[:2]
     img = bpy.data.images.new(name, w, h, alpha=False)
     img.colorspace_settings.name = 'Non-Color'
@@ -704,8 +704,8 @@ def forge(name, parts, looks=None, size=1024, pivots=None, lods=(), extrude=None
         base[w], orm[w], mask[w] = px['base'], np.stack([a, px['rough'], px['metal']], 1), px['mask']
         orm[w, 0] = 1 - L.ao * (1 - a) * 1.4
     save(f'{name}_c', srgb(base))
-    save(f'{name}_n', halve(nrm) if 'n' in half else nrm, 94)
-    save(f'{name}_o', halve(orm) if 'o' in half else orm)
+    save(f'{name}_n', halve(nrm) if 'n' in half else nrm)
+    save(f'{name}_o', halve(orm) if 'o' in half else orm, 72)
     has_mask = mask.max() > 0.01
     if has_mask:
         save(f'{name}_m', mask[::2, ::2] if size > 512 else mask)
