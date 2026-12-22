@@ -122,11 +122,11 @@ export function emitKart(fx: Fx, skids: Skids, k: Kart, rig: KartRig, p: THREE.V
     const r = (0.17 + strength * 0.08 + kick * 0.1) * (0.6 + remains * 0.4);
     for (const ex of rig.exhausts) {
       tmpS.makeScale(r, r, len).setPosition(ex);
-      fx.flames.add(tmpM.multiplyMatrices(rig.body.matrixWorld, tmpS), hot ? FLAME_HOT : FLAME);
+      fx.flames.add(tmpM.multiplyMatrices(rig.body.matrixWorld, tmpS), hot ? FLAME_HOT : FLAME, rig.body.layers);
     }
     if (k.rocket > 0) {
       tmpS.makeScale(0.36, 0.36, 2.1).setPosition(rig.nozzle);
-      fx.flames.add(tmpM.multiplyMatrices(rig.body.matrixWorld, tmpS), FLAME);
+      fx.flames.add(tmpM.multiplyMatrices(rig.body.matrixWorld, tmpS), FLAME, rig.body.layers);
       tmpV.copy(rig.nozzle).setZ(rig.nozzle.z - 1.6).applyMatrix4(rig.body.matrixWorld);
       for (let i = rate(20, dt); i > 0; i--) fx.emit(P.puff, tmpV.x + rnd(0.3), tmpV.y + rnd(0.2), tmpV.z + rnd(0.3), k.vx * 0.35 + rnd(2), 1 + Math.random(), k.vz * 0.35 + rnd(2), SMOKE[i % 2], 0.95);
     }
@@ -191,7 +191,7 @@ export function emitKart(fx: Fx, skids: Skids, k: Kart, rig: KartRig, p: THREE.V
   }
   // The shield is drawn here, all karts' in one draw, in place of the kart's own glowing ball.
   rig.shield.visible = false;
-  if (k.shield > 0 && shown) fx.bubbles.add(rig.shield.matrixWorld, left.setRGB(clamp(k.shield / 3, 0, 1), 0, 0));
+  if (k.shield > 0 && shown) fx.bubbles.add(rig.shield.matrixWorld, left.setRGB(clamp(k.shield / 3, 0, 1), 0, 0), rig.body.layers);
   // Knocked silly.
   if ((k.stun === 'spin' || k.stun === 'tumble') && shown) {
     for (let i = 0; i < 3; i++) {

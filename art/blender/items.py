@@ -88,10 +88,10 @@ def parcel():
     looks = dict(card=Look(MUSTARD, 0.62, paint=paint_card, edge=0.05, glow=0.06), label=Look(PAPER, 0.7, paint=paint_label, edge=0, glow=0.08), ribbon=Look(LAGOON, 0.42, paint=paint_ribbon, edge=0.05, glow=0.06))
     m = ((-1.3, -1.2, -1.3), (1.3, 1.25, 1.3))
     forge('item_box', [
-        Part('box', 'card', card, m, 0.028, 150),
-        Part('box', 'ribbon', ribbon, m, 0.022, 190),
-        Part('box', 'ribbon', union(bow, tails), ((-1.4, 0.95, -1.4), (1.4, 1.95, 1.4)), 0.02, 420, name='bow'),
-        Part('box', 'label', label, m, 0.02, 300),
+        Part('box', 'card', card, m, 0.028, 84),
+        Part('box', 'ribbon', ribbon, m, 0.022, 120),
+        Part('box', 'ribbon', union(bow, tails), ((-1.4, 0.95, -1.4), (1.4, 1.95, 1.4)), 0.02, 230, name='bow'),
+        Part('box', 'label', label, m, 0.02, 160),
     ], looks, size=1024, extrude=0.06)
     preview('item_box', dist=7, look_at=(0, 0.3, 0), views=[(25, 14), (130, 30)], size=(640, 560), extra=lift(1.3))
 

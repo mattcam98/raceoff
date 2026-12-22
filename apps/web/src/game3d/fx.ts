@@ -314,25 +314,39 @@ const HELD = 96;
 
 // ---------------------------------------------------------------- flames and bubbles
 
-/** Copies of one shape, placed afresh every frame: `n` counts them, `flush` shows them. */
+/** A view leaves out a kart in front of its lens by that kart's layer; what is fixed to the kart goes with it. */
+const SEEN = /* glsl */ `
+  attribute float aLayer;
+  uniform int uSeen;
+  bool seen() { return (uSeen & (1 << int(aLayer))) != 0; }`;
+
+/** Copies of one shape, each fixed to something on `layers`, placed afresh every frame: `flush` shows them. */
 function placed(mesh: THREE.InstancedMesh) {
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.visible = false;
   mesh.setColorAt(0, PAINT.paper);
+  const layer = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count), 1);
+  mesh.geometry.setAttribute('aLayer', layer);
+  mesh.onBeforeRender = (_r, _s, camera, _g, material) => {
+    (material as THREE.ShaderMaterial).uniforms.uSeen.value = camera.layers.mask;
+    (material as THREE.ShaderMaterial).uniformsNeedUpdate = true;
+  };
   let n = 0;
   return {
     mesh,
-    add(m: THREE.Matrix4, color: THREE.Color) {
+    add(m: THREE.Matrix4, color: THREE.Color, layers: THREE.Layers) {
       if (n >= mesh.instanceMatrix.count) return;
       mesh.setMatrixAt(n, m);
-      mesh.setColorAt(n++, color);
+      mesh.setColorAt(n, color);
+      layer.setX(n++, 31 - Math.clz32(layers.mask));
     },
     flush() {
       mesh.count = n;
       mesh.visible = n > 0;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
+      layer.needsUpdate = true;
       n = 0;
     },
   };
@@ -340,8 +354,8 @@ function placed(mesh: THREE.InstancedMesh) {
 
 /** A boost flame from the nozzle (z = 0) to its tip (z = -1): three flat colours one inside the other, like cut card. */
 const flameMaterial = new THREE.ShaderMaterial({
-  uniforms: { uTime: { value: 0 } },
-  vertexShader: /* glsl */ `
+  uniforms: { uTime: { value: 0 }, uSeen: { value: -1 } },
+  vertexShader: /* glsl */ `${SEEN}
     uniform float uTime;
     varying float vT;
     varying vec3 vColor;
@@ -362,7 +376,7 @@ const flameMaterial = new THREE.ShaderMaterial({
       vec3 axis = normalize(turn[2]);
       vec3 v = cameraPosition - wp.xyz;
       vFacing = abs(dot(normalize(turn * vec3(normal.xy, 0.0)), normalize(v - axis * dot(v, axis) + 1e-4)));
-      gl_Position = projectionMatrix * viewMatrix * wp;
+      gl_Position = seen() ? projectionMatrix * viewMatrix * wp : vec4(2.0, 2.0, 2.0, 1.0);
     }`,
   fragmentShader: /* glsl */ `
     varying float vT;
@@ -387,8 +401,8 @@ const flameGeometry = () => new THREE.CylinderGeometry(1, 1, 1, 12, 7, true).tra
  * dashes, so it can be read without anything blinking.
  */
 const bubbleMaterial = new THREE.ShaderMaterial({
-  uniforms: { uTime: { value: 0 } },
-  vertexShader: /* glsl */ `
+  uniforms: { uTime: { value: 0 }, uSeen: { value: -1 } },
+  vertexShader: /* glsl */ `${SEEN}
     varying vec3 vN;
     varying vec3 vV;
     varying float vLeft;
@@ -400,7 +414,7 @@ const bubbleMaterial = new THREE.ShaderMaterial({
       vV = -mv.xyz;
       gl_Position = projectionMatrix * mv;
       // Right at the lens it would be a wall of paint: leave it out.
-      if (length((m * vec4(0.0, 0.0, 0.0, 1.0)).xyz) < 4.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      if (!seen() || length((m * vec4(0.0, 0.0, 0.0, 1.0)).xyz) < 4.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     }`,
   fragmentShader: /* glsl */ `
     uniform float uTime;
