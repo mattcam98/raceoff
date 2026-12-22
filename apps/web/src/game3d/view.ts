@@ -16,11 +16,13 @@ import { ItemsView } from './items3d';
 import { animateKart } from './kartAnim';
 import { buildKart, shieldUniforms, type KartRig } from './kartModel';
 import { Post, type PostView } from './post';
+import { Quality, TIERS, type QualityMode } from './quality';
 import { roomUniforms } from './rooms';
 import { Skids } from './skids';
 import { tex } from './textures';
 import type { Theme } from './themes';
 import { buildWorld, type World } from './world';
+import { options } from '../lib/options';
 
 export type CameraMode = 'chase' | 'intro' | 'cinema' | 'podium';
 export type Layout = 'split' | 'shared' | 'cinema';
@@ -90,13 +92,11 @@ const SHADOW_TEXEL = 0.1;
 const MAX_SHADOW = 4096;
 /** Ways up to try for the shadow camera; the sun is never straight overhead, so none is along its view. */
 const SHADOW_UPS = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 1).normalize(), new THREE.Vector3(1, 0, -1).normalize()];
-/** Most pixels the scene is drawn at, before a slow machine asks for fewer: 4K screens start near 1440p. */
-const MAX_PIXELS = 3.7e6;
 /** Wraps the shield's clock where its sin(uTime * 3) comes round seamlessly. */
 const SHIELD_PERIOD = 32 * Math.PI;
 
-/** `?quality=high|low&pr=1` (or the same in localStorage 'raceoff:quality', which survives /tv's redirect) pins quality. */
-function qualityPin(): { quality: 'high' | 'low' | null; pr: number | null } {
+/** `?quality=low|medium|high|ultra&pr=1` (or the same in localStorage 'raceoff:quality', which survives /tv's redirect) pins quality. */
+function qualityPin(): { quality: QualityMode | null; pr: number | null } {
   let q: URLSearchParams | null = null;
   try {
     const url = new URLSearchParams(location.search);
@@ -109,9 +109,9 @@ function qualityPin(): { quality: 'high' | 'low' | null; pr: number | null } {
     // No storage (a private window): nothing pinned.
   }
   if (!q) return { quality: null, pr: null };
-  const quality = q.get('quality');
+  const quality = TIERS.find((t) => t === q.get('quality')) ?? null;
   const pr = Number(q.get('pr'));
-  return { quality: quality === 'high' || quality === 'low' ? quality : null, pr: pr > 0 && pr <= 3 ? pr : null };
+  return { quality, pr: pr > 0 && pr <= 3 ? pr : null };
 }
 
 /** Value at fraction `f` of an ascending list. */
@@ -126,8 +126,8 @@ export class GameView {
   private post: Post;
   private envTarget: THREE.WebGLRenderTarget | null = null;
   private postViews: PostView[] = [];
-  /** Slow machines lose depth of field and multisampling once lowering the resolution is not enough. */
-  private highQuality = true;
+  /** The picture's quality now: read `mode`, `level` and `index`; to change it, `options.set({ quality })`. */
+  readonly quality = new Quality();
   private world: World | null = null;
   private items: ItemsView | null = null;
   private rigs: KartRig[] = [];
@@ -152,16 +152,8 @@ export class GameView {
   private width = 1;
   private height = 1;
   private pixelRatio = 1;
-  private frameTimes: number[] = [];
   /** Pinned by the URL: no adapting. */
   private pin = qualityPin();
-  /** The display's own frame interval, once seen: a 30 Hz screen's steady 33 ms is not a struggling machine. */
-  private refreshMs = Infinity;
-  /** No stepping the resolution back up until then (performance.now()), after it had to come down. */
-  private holdUntil = 0;
-  /** A resolution stepped down from twice is not tried again: no see-sawing between two sizes. */
-  private ceiling = Infinity;
-  private downFrom = new Map<number, number>();
   /** The last few hundred frame intervals and their compile counts, for diag(). */
   private ring = new Float32Array(240);
   private ringN = 0;
@@ -171,6 +163,11 @@ export class GameView {
   private compileFrames = 0;
   private lastCompileFrame = -1;
   private shadowTexel = 0;
+  /** The table's width and height as the sun sees it, metres. */
+  private shadowExtent = [100, 100];
+  /** Meshes stopped from casting on slow machines, to put back if quality returns. */
+  private stilled = new Set<THREE.Object3D>();
+  private unsubscribe: () => void;
   private shadowDrawn = false;
   /** Night: the pools of light ahead of every kart, one instanced draw. */
   private headlights: THREE.InstancedMesh | null = null;
@@ -206,7 +203,6 @@ export class GameView {
     this.renderer.info.autoReset = false;
     // The shadow map is drawn only when the scene changes; a restored context starts with it empty.
     canvas.addEventListener('webglcontextrestored', this.onContextRestored);
-    this.pixelRatio = this.pin.pr ?? Math.min(window.devicePixelRatio || 1, 1.5);
     // Matrices are brought up to date once a frame, not once per viewport.
     this.scene.matrixWorldAutoUpdate = false;
     this.overview.layers.mask = ALL_BUT_TAGS;
@@ -221,8 +217,14 @@ export class GameView {
     // Soft-edged shadows, like a window's light rather than a spotlight's.
     this.sun.shadow.radius = 3;
     this.scene.add(this.hemi, this.sun, this.sun.target, this.fx.group, this.skids.mesh);
+    // A pinned resolution is there to be measured: nothing adapts under it.
+    const pickQuality = () => {
+      this.quality.setMode(this.pin.quality ?? (this.pin.pr ? 'high' : options.get().quality));
+      this.sizeDirty = true;
+    };
+    pickQuality();
+    this.unsubscribe = options.subscribe(pickQuality);
     this.applySize();
-    if (this.pin.quality === 'low') this.dropQuality();
   }
 
   // ---------------------------------------------------------------- setup
@@ -325,7 +327,10 @@ export class GameView {
       return rig;
     });
     this.sparkLevels = race.karts.map(() => 0);
-    if (!this.highQuality) this.movingShadows(false);
+    // Put back what the last race stilled (the track may be the same one), then still this race's if need be.
+    this.movingShadows(true);
+    this.movingShadows(this.quality.level.moving);
+    if (viewers.length || layout !== 'cinema') this.quality.raceStart();
     this.fx.clear();
     this.skids.clear();
     this.layout = layout;
@@ -386,9 +391,16 @@ export class GameView {
     cam.near = 10;
     cam.far = 900;
     cam.updateProjectionMatrix();
-    const size = (extent: number) => Math.min(MAX_SHADOW, Math.max(512, Math.ceil(extent / SHADOW_TEXEL / 64) * 64));
-    this.sun.shadow.mapSize.set(size(maxX - minX), size(maxY - minY));
-    this.shadowTexel = Math.max((maxX - minX) / this.sun.shadow.mapSize.x, (maxY - minY) / this.sun.shadow.mapSize.y);
+    this.shadowExtent = [maxX - minX, maxY - minY];
+    this.sizeShadow();
+  }
+
+  private sizeShadow() {
+    const [w, h] = this.shadowExtent;
+    const size = (extent: number) => Math.min(MAX_SHADOW, Math.max(512, Math.ceil(extent / SHADOW_TEXEL / 64) * 64)) * this.quality.level.shadow;
+    this.sun.shadow.mapSize.set(size(w), size(h));
+    this.shadowTexel = Math.max(w / this.sun.shadow.mapSize.x, h / this.sun.shadow.mapSize.y);
+    this.shadowsDirty = true;
   }
 
   private bakeEnvironment(th: Theme) {
@@ -472,29 +484,31 @@ export class GameView {
     const post = this.post.state;
     return {
       calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures,
-      programs: programs?.length ?? 0, pixelRatio: this.pixelRatio, highQuality: this.highQuality, viewports: this.rects.length,
+      programs: programs?.length ?? 0, pixelRatio: this.pixelRatio, viewports: this.rects.length,
       frameMs: { n, p50: pct(frames, 0.5), p95: pct(frames, 0.95), max: pct(frames, 1), over50: frames.filter((x) => x > 50).length },
       compiles: { total: this.compiledTotal, frames: this.compileFrames, lastFrame: this.lastCompileFrame, frame: this.frameNo },
       buffer: `${post.width}x${post.height}`, msaa: post.msaa, dof: post.dof,
       shadow: { size: `${this.sun.shadow.mapSize.x}x${this.sun.shadow.mapSize.y}`, texelCm: +(this.shadowTexel * 100).toFixed(1), drawn: this.shadowDrawn },
-      refreshMs: Number.isFinite(this.refreshMs) ? +this.refreshMs.toFixed(1) : null, pinned: !!(this.pin.quality || this.pin.pr),
+      quality: { mode: this.quality.mode, tier: this.quality.level.tier, level: this.quality.index, pinned: !!(this.pin.quality || this.pin.pr) },
+      refreshMs: Number.isFinite(this.quality.refreshMs) ? +this.quality.refreshMs.toFixed(1) : null,
     };
-  }
-
-  /** The last resort for slow machines (and headless tests): no depth of field, multisampling or moving shadows. */
-  dropQuality() {
-    this.highQuality = false;
-    this.post.setQuality(false);
-    this.movingShadows(false);
   }
 
   /** A shadow map drawn once cannot hold moving things: on slow machines, karts and hazards stop casting. */
   private movingShadows(on: boolean) {
-    for (const r of this.rigs) r.root.traverse((o) => (o.castShadow &&= on));
-    this.items?.group.traverse((o) => (o.castShadow &&= on));
-    this.world?.group.traverse((o) => {
-      if (!o.userData.static) o.castShadow &&= on;
-    });
+    if (on) {
+      for (const o of this.stilled) o.castShadow = true;
+      this.stilled.clear();
+    } else {
+      const still = (o: THREE.Object3D) => {
+        if (!o.castShadow || o.userData.static) return;
+        o.castShadow = false;
+        this.stilled.add(o);
+      };
+      for (const r of this.rigs) r.root.traverse(still);
+      this.items?.group.traverse(still);
+      this.world?.group.traverse(still);
+    }
     this.shadowsDirty = true;
   }
 
@@ -518,7 +532,12 @@ export class GameView {
     const h = Math.max(1, this.canvas.clientHeight);
     this.width = w;
     this.height = h;
-    if (!this.pin.pr) this.pixelRatio = Math.min(this.pixelRatio, this.maxRatio());
+    const level = this.quality.level;
+    this.quality.setScreen(w, h, window.devicePixelRatio || 1);
+    this.pixelRatio = this.pin.pr ?? this.quality.ratio();
+    this.sizeShadow();
+    this.movingShadows(level.moving);
+    this.post.setEffects(level.dof, level.msaa);
     roomUniforms.uPixelRatio.value = this.pixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
@@ -624,7 +643,7 @@ export class GameView {
     // would take that kart's shadow out of every view: it is drawn on its own, by a camera that sees every layer
     // and looks at nothing (only the shadow pass costs anything).
     this.post.begin();
-    const shadows = this.shadowsDirty || this.highQuality;
+    const shadows = this.shadowsDirty || this.quality.level.moving;
     if (shadows) {
       this.post.viewport(ONE_PIXEL);
       this.renderer.shadowMap.needsUpdate = true;
@@ -656,7 +675,7 @@ export class GameView {
     }
     this.post.end(views, this.time);
     this.count(dt);
-    this.adapt(dt);
+    if (!document.hidden && this.quality.frame(dt * 1000)) this.sizeDirty = true;
   }
 
   /**
@@ -700,51 +719,6 @@ export class GameView {
       this.lastCompileFrame = this.frameNo;
     }
     this.lastPrograms = programs;
-  }
-
-  /** The most the resolution may be: the screen's own, up to 1.5, and no more than MAX_PIXELS in all. */
-  private maxRatio() {
-    const area = Math.max(1, this.canvas.clientWidth * this.canvas.clientHeight);
-    return Math.max(0.5, Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(MAX_PIXELS / area)));
-  }
-
-  /**
-   * Keep the frame rate up on slower machines by rendering at a lower resolution. It goes by the time between
-   * frames, not the time spent drawing, because a struggling graphics card shows up there and not here.
-   */
-  private adapt(dt: number) {
-    if (this.pin.quality || this.pin.pr || dt <= 0 || document.hidden) return;
-    this.frameTimes.push(dt * 1000);
-    if (this.frameTimes.length < 60) return;
-    const sorted = [...this.frameTimes].sort((a, b) => a - b);
-    // The median, so one hitch (a tab switch, a garbage collection) does not count.
-    const typical = sorted[Math.floor(sorted.length / 2)];
-    this.frameTimes = [];
-    // Frames all alike to within a millisecond or so are keeping the display's pace, whatever it is. The quickest
-    // such pace seen is the display's: a 30 Hz screen never shows anything quicker than 33 ms, and is not slow.
-    // (A machine that has never once kept up at 60 Hz looks the same, and is left at a steady 30 rather than blurred.)
-    if (sorted[54] - sorted[6] < 1.5) this.refreshMs = Math.min(this.refreshMs, typical);
-    const budget = Number.isFinite(this.refreshMs) ? Math.max(this.refreshMs, 16.4) : 1000 / 60;
-    const slow = typical > budget * 1.25;
-    const quick = typical < budget * 1.05;
-    const max = Math.min(this.maxRatio(), this.ceiling);
-    const now = performance.now();
-    let next = this.pixelRatio;
-    if (slow && this.pixelRatio <= 0.75 && this.highQuality) return this.dropQuality();
-    if (slow && this.pixelRatio > 0.6) next = Math.max(0.6, this.pixelRatio - 0.15);
-    else if (quick && this.pixelRatio < max - 0.001 && now > this.holdUntil) next = Math.min(max, this.pixelRatio + 0.15);
-    if (next < this.pixelRatio) {
-      // Hold the lower size a while; one stepped down from twice is not tried again.
-      this.holdUntil = now + 10000;
-      const key = Math.round(this.pixelRatio * 100);
-      const times = (this.downFrom.get(key) ?? 0) + 1;
-      this.downFrom.set(key, times);
-      if (times >= 2) this.ceiling = Math.min(this.ceiling, next);
-    }
-    if (next !== this.pixelRatio) {
-      this.pixelRatio = next;
-      this.resize();
-    }
   }
 
   private cameraFor(r: ViewportRect, dt: number): THREE.PerspectiveCamera {
@@ -1076,6 +1050,7 @@ export class GameView {
   }
 
   dispose() {
+    this.unsubscribe();
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.world?.dispose();
     this.items?.dispose();
