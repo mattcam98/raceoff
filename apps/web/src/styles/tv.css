@@ -191,6 +191,13 @@
   box-shadow: 0 0.1em 0 var(--race);
   animation: pop-in 500ms var(--spring) both;
 }
+/* Text added for the room to read is at least 26px on a 1080p TV: 1.3em there. */
+.join-sleep {
+  margin: 0;
+  font-size: 1.3em;
+  line-height: 1.2;
+  color: var(--text-dim);
+}
 
 /* ---- the four seats */
 .lobby__main {

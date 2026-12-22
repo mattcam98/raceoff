@@ -116,20 +116,6 @@ export function Controller({ link, me, game, vip }: { link: PhoneLink; me: Playe
     if (game.phase === 'intro') setHud(null);
   }, [game.phase, game.raceIndex]);
 
-  // Keep the screen awake while driving.
-  useEffect(() => {
-    let lock: { release: () => Promise<void> } | null = null;
-    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
-    const get = () => nav.wakeLock?.request('screen').then((l) => (lock = l), () => undefined);
-    void get();
-    const onVis = () => document.visibilityState === 'visible' && void get();
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      document.removeEventListener('visibilitychange', onVis);
-      void lock?.release().catch(() => undefined);
-    };
-  }, []);
-
   // Full lock is a short thumb slide: a share of the steering side, within what a thumb does comfortably. Long
   // enough that a thumb's tremble is a small share of it, so the kart does not twitch.
   useEffect(() => {

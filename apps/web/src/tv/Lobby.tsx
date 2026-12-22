@@ -36,7 +36,7 @@ function useJoinBase() {
   return join;
 }
 
-export function Lobby({ director, link, room }: { director: Director; link: TvLink; room: RoomView }) {
+export function Lobby({ director, link, room, awake }: { director: Director; link: TvLink; room: RoomView; awake: boolean }) {
   const { base, reachable } = useJoinBase();
   const url = `${base}/join/${room.code}`;
   const [qr, setQr] = useState<string | null>(null);
@@ -89,6 +89,7 @@ export function Lobby({ director, link, room }: { director: Director; link: TvLi
             </b>
           ))}
         </div>
+        {!awake && <p className="join-sleep">Turn off sleep on this screen: it cannot be kept awake from here.</p>}
       </aside>
 
       <section className="lobby__main">

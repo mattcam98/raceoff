@@ -5,6 +5,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { Loading } from '../App';
 import { api, PhoneLink, useLink } from '../lib/net';
+import { useWakeLock } from '../lib/wakeLock';
 import { prefs, seat as seatStore, type Seat } from '../lib/storage';
 import { formatTime, ordinal, portrait } from '../ui/art';
 import { Icon } from '../ui/Icon';
@@ -86,6 +87,7 @@ function Join({ code, onJoined }: { code: string; onJoined: (s: Seat) => void })
 function Seated({ code, seat, onLost }: { code: string; seat: Seat; onLost: () => void }) {
   const link = useMemo(() => new PhoneLink(code, seat.token, seat.playerId), [code, seat]);
   const snap = useLink(link);
+  useWakeLock();
   useEffect(() => {
     link.onHaptic = (k) => buzz(k);
     if (import.meta.env.DEV) (window as unknown as { raceoffPhone: unknown }).raceoffPhone = link;
