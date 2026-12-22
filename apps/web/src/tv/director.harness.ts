@@ -33,6 +33,7 @@ export function stage(settings: Partial<RoomSettings> = {}) {
     onInput: (_: RelayedInput) => {},
     onCommand: (_: { pid: string; cmd: MenuCommand; when?: CommandWhen }) => {},
     onGiant: (_: GiantMove & { pid: string }) => {},
+    onPing: (_: { pid: string; rtt: number | null }) => {},
     onConnect: () => {},
     status: (s: GameStatus) => sent.status.push(s),
     huds: (h: Record<string, PhoneHud>) => Object.assign(sent.huds, h),

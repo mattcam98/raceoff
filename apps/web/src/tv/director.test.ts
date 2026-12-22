@@ -208,3 +208,23 @@ describe('starting before everyone is ready', () => {
     expect(s.phase).toBe('intro');
   });
 });
+
+it('reports each phone’s round trip, input rate and input age', () => {
+  const s = stage();
+  s.setRoom([player('ann', 0), player('bob', 1)]);
+  expect(s.director.network()).toEqual({ ann: { rttMs: null, hz: 0, ageMs: null }, bob: { rttMs: null, hz: 0, ageMs: null } });
+  s.link.onPing({ pid: 'ann', rtt: 48 });
+  s.phones.set('ann', GAS);
+  s.run(3);
+  const { ann, bob } = s.director.network();
+  expect(ann.rttMs).toBe(48);
+  expect(ann.hz).toBeGreaterThan(8);
+  expect(ann.hz).toBeLessThan(12);
+  expect(ann.ageMs).toBeLessThan(120);
+  expect(bob).toEqual({ rttMs: null, hz: 0, ageMs: null });
+  // A phone that has gone quiet is not still sending at its last rate, nor is its old round trip news.
+  s.phones.clear();
+  s.run(4);
+  expect(s.director.network().ann).toMatchObject({ rttMs: null, hz: 0 });
+  expect(s.director.network().ann.ageMs).toBeGreaterThan(3900);
+});

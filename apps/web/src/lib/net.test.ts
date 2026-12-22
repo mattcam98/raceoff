@@ -15,6 +15,8 @@ vi.mock('socket.io-client', () => ({
         return fake.connected;
       },
       on: (event: string, fn: () => void) => void (fake.on[event] = fn),
+      connect() {},
+      disconnect() {},
       emit: (...a: unknown[]) => void (fake.connected ? fake.sent : fake.buffer).push(a),
       get volatile() {
         return s;
@@ -71,4 +73,45 @@ it('says which screen a menu tap was made on', () => {
   fake.on.status({ ...IDLE_STATUS, phase: 'results', raceIndex: 1 });
   link.command('next');
   expect(fake.sent).toEqual([['p:command', 'next', { phase: 'results', raceIndex: 1 }]]);
+});
+
+it('measures the round trip to the TV once a second, ignoring one-off spikes', () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance'] });
+  Object.assign(globalThis, { window: globalThis, document: { hidden: false } });
+  try {
+    const link = new PhoneLink('BCDF', 't', 'p');
+    link.open();
+    connect();
+    const pings = () => fake.sent.filter((m) => m[0] === 'p:ping').map((m) => m[1] as { n: number; rtt: number | null });
+    /** One beat: a ping, answered after `ms` (never, if null). */
+    const beat = (ms: number | null) => {
+      vi.advanceTimersByTime(1000 - left);
+      left = 0;
+      if (ms === null) return;
+      vi.advanceTimersByTime(ms);
+      left = ms;
+      fake.on.pong(pings().at(-1)!.n);
+    };
+    let left = 0;
+    beat(40);
+    expect(pings()[0].rtt).toBeNull();
+    beat(50);
+    beat(900);
+    beat(60);
+    expect(pings().at(-1)!.rtt).toBe(50);
+    expect(link.getSnapshot().weak).toBe(false);
+    for (let i = 0; i < 3; i++) beat(200);
+    expect(link.getSnapshot().weak).toBe(true);
+    for (let i = 0; i < 3; i++) beat(30);
+    expect(link.getSnapshot().weak).toBe(false);
+    // Unanswered: as bad as it gets.
+    for (let i = 0; i < 4; i++) beat(null);
+    expect(link.getSnapshot().weak).toBe(true);
+    link.close();
+    const n = pings().length;
+    vi.advanceTimersByTime(5000);
+    expect(pings()).toHaveLength(n);
+  } finally {
+    vi.useRealTimers();
+  }
 });

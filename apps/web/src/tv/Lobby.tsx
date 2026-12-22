@@ -1,5 +1,5 @@
 import {
-  BODIES, CHARACTERS, CUPS, MAX_PLAYERS, MAX_ROOM_PLAYERS, PLAYER_COLORS, PLAYER_LABELS, TRACKS, bodyById, characterById, combinedStats, cupTracks,
+  BODIES, CHARACTERS, CUPS, MAX_PLAYERS, MAX_ROOM_PLAYERS, PLAYER_COLORS, PLAYER_LABELS, TRACKS, bodyById, characterById, combinedStats, cupTracks, signalBars,
   type PlayerInfo, type RecordsView, type RoomSettings, type RoomView,
 } from '@raceoff/shared';
 import QRCode from 'qrcode';
@@ -96,7 +96,7 @@ export function Lobby({ director, link, room, awake, startIn }: { director: Dire
       <section className="lobby__main">
         <div className="seats">
           {seats.map((p, i) => (
-            <Seat key={i} slot={i} player={p} vip={p?.id === room.vip} link={link} localIndex={p?.local ? locals.indexOf(p) : -1} />
+            <Seat key={i} slot={i} player={p} vip={p?.id === room.vip} link={link} director={director} localIndex={p?.local ? locals.indexOf(p) : -1} />
           ))}
         </div>
         <NextUp room={room} link={link} />
@@ -263,7 +263,26 @@ export function NextUp({ room, link }: { room: RoomView; link?: TvLink }) {
   );
 }
 
-function Seat({ slot, player, vip, link, localIndex }: { slot: number; player: PlayerInfo | null; vip: boolean; link: TvLink; localIndex: number }) {
+/** How well a phone reaches this TV, as bars. Asked once a second, so the lobby itself does not re-render for it. */
+function Signal({ director, pid }: { director: Director; pid: string }) {
+  const [rtt, setRtt] = useState<number | null>(null);
+  useEffect(() => {
+    const t = window.setInterval(() => setRtt(director.network()[pid]?.rttMs ?? null), 1000);
+    return () => window.clearInterval(t);
+  }, [director, pid]);
+  if (rtt === null) return null;
+  const bars = signalBars(rtt);
+  const label = `${['', 'Weak', 'Fair', 'Good'][bars]} connection: ${rtt} ms there and back`;
+  return (
+    <span className={`signal signal--${bars}`} role="img" aria-label={label} title={label}>
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+function Seat({ slot, player, vip, link, director, localIndex }: { slot: number; player: PlayerInfo | null; vip: boolean; link: TvLink; director: Director; localIndex: number }) {
   const color = PLAYER_COLORS[slot];
   if (!player)
     return (
@@ -341,6 +360,7 @@ function Seat({ slot, player, vip, link, localIndex }: { slot: number; player: P
           <span className="seat__state">
             {player.ready && player.connected && <Icon name="check" />}
             {!player.connected ? 'Phone asleep' : player.ready ? 'Ready!' : 'Choosing…'}
+            {player.connected && <Signal director={director} pid={player.id} />}
           </span>
           <button className="seat__kick" title={`Remove ${player.name}`} aria-label={`Remove ${player.name}`} onClick={() => link.kick(player.id)}>
             <Icon name="close" />

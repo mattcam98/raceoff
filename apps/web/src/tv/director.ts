@@ -53,6 +53,22 @@ interface PadState {
   pendingItem: boolean;
   /** Seconds of racing since this phone last spoke. Its heartbeat is 120 ms. */
   quiet: number;
+  /** When it last spoke, by the clock, or null before it has. */
+  at: number | null;
+  /** Inputs counted since `from`, and the rate over the second before that. */
+  n: number;
+  from: number;
+  hz: number;
+}
+
+/** How one phone's connection is doing. */
+export interface PhoneNetwork {
+  /** Round trip from the phone to the TV and back, in ms; null when not heard lately. */
+  rttMs: number | null;
+  /** Inputs a second reaching the TV. */
+  hz: number;
+  /** Time since its last input, in ms. Phones only send inputs while they have a kart. */
+  ageMs: number | null;
 }
 
 const INTRO_SECONDS = 4.4;
@@ -85,6 +101,8 @@ export class Director {
   private settings: RoomSettings | null = null;
   private kartPid: (string | null)[] = [];
   private pads = new Map<string, PadState>();
+  /** Each phone's round trip to this TV, as it last reported it. */
+  private trips = new Map<string, { rtt: number | null; at: number }>();
   private keyboard = new KeyboardPads();
   private engines: (EngineVoice | null)[] = [];
   private driftLevels: number[] = [];
@@ -131,7 +149,16 @@ export class Director {
       if (i.i > p.itemSeen) p.pendingItem = true;
       p.itemSeen = i.i;
       p.quiet = 0;
+      const now = performance.now();
+      p.at = now;
+      p.n++;
+      if (now - p.from >= 1000) {
+        p.hz = (p.n * 1000) / (now - p.from);
+        p.n = 0;
+        p.from = now;
+      }
     };
+    link.onPing = ({ pid, rtt }) => this.trips.set(pid, { rtt, at: performance.now() });
     link.onCommand = ({ pid, cmd, when }) => this.tap(cmd, when, pid);
     link.onGiant = (move) => this.giantMove(move);
     view.onLayout = (rects) => this.hud.layout(rects);
@@ -139,7 +166,7 @@ export class Director {
 
   private pad(pid: string): PadState {
     let p = this.pads.get(pid);
-    if (!p) this.pads.set(pid, (p = { steer: 0, b: 0, pressed: 0, itemSeen: 0, pendingItem: false, quiet: 0 }));
+    if (!p) this.pads.set(pid, (p = { steer: 0, b: 0, pressed: 0, itemSeen: 0, pendingItem: false, quiet: 0, at: null, n: 0, from: 0, hz: 0 }));
     return p;
   }
 
@@ -196,6 +223,7 @@ export class Director {
       if (p.connected && !prev?.players.find((q) => q.id === p.id)?.connected) this.hudSent.delete(p.id);
     }
     for (const id of this.pads.keys()) if (!room.players.some((p) => p.id === id)) this.pads.delete(id);
+    for (const id of this.trips.keys()) if (!room.players.some((p) => p.id === id)) this.trips.delete(id);
     this.keyboard.setPlayers(room.players.filter((p) => p.local).map((p) => p.id));
     this.markAway();
     // Everyone has gone home.
@@ -1006,6 +1034,17 @@ export class Director {
 
   get currentRace() {
     return this.race;
+  }
+
+  /** Every phone's connection now, by player id. */
+  network(): Record<string, PhoneNetwork> {
+    const now = performance.now();
+    return Object.fromEntries((this.room?.players ?? []).filter((p) => !p.local).map(({ id }): [string, PhoneNetwork] => {
+      const trip = this.trips.get(id);
+      const pad = this.pads.get(id);
+      const ageMs = pad?.at != null ? Math.round(now - pad.at) : null;
+      return [id, { rttMs: trip && now - trip.at < 3500 ? trip.rtt : null, hz: ageMs !== null && ageMs < 1000 ? Math.round(pad!.hz) : 0, ageMs }];
+    }));
   }
 
   /** The human karts as the race sees them, for measuring in a browser (window.__RACEOFF_DIAG__). */

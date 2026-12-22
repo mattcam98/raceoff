@@ -324,6 +324,32 @@
   background: var(--mint);
   box-shadow: 0 0.15em 0 var(--mint-deep);
 }
+.signal {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.14em;
+  height: 1em;
+  margin-left: 0.3em;
+}
+.signal i {
+  width: 0.24em;
+  height: 100%;
+  border-radius: 0.1em;
+  background: currentColor;
+}
+.signal i:nth-child(1) {
+  height: 40%;
+}
+.signal i:nth-child(2) {
+  height: 70%;
+}
+.signal--1 i:nth-child(n + 2),
+.signal--2 i:nth-child(3) {
+  opacity: 0.25;
+}
+.signal--1 {
+  color: var(--race);
+}
 .seat__local {
   display: grid;
   gap: 0.4em;

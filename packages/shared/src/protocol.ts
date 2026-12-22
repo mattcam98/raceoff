@@ -237,6 +237,18 @@ export interface RelayedInput extends Input {
   pid: string;
 }
 
+// ---------------------------------------------------------------- connection quality
+
+/** Once a second from each phone, to the TV and back. `rtt` is the round trip it measured last, in ms. */
+export const PingSchema = z.object({ n: z.number().int().min(0), rtt: z.number().min(0).max(60_000).nullable() });
+export type Ping = z.infer<typeof PingSchema>;
+/** The TV's answer, for one phone. */
+export const PongSchema = z.object({ pid: z.string().max(32), n: z.number().int().min(0) });
+export type Pong = z.infer<typeof PongSchema>;
+
+/** Bars of signal for a round trip in ms: 3 is good, 2 noticeable, 1 bad enough to spoil the steering. */
+export const signalBars = (rtt: number): 1 | 2 | 3 => (rtt < 80 ? 3 : rtt < 160 ? 2 : 1);
+
 // ---------------------------------------------------------------- records
 
 export interface RecordEntry {
@@ -370,7 +382,9 @@ export interface ServerToClientEvents {
   /** To one phone. */
   hud: (hud: Hud) => void;
   haptic: (kind: HapticKind) => void;
+  pong: (n: number) => void;
   /** To the TV. */
+  ping: (ping: { pid: string; rtt: number | null; n: number }) => void;
   input: (input: RelayedInput) => void;
   command: (cmd: { pid: string; cmd: MenuCommand; when?: CommandWhen }) => void;
   giant: (move: GiantMove & { pid: string }) => void;
@@ -383,6 +397,7 @@ export interface ClientToServerEvents {
   'tv:status': (status: GameStatus) => void;
   'tv:hud': (huds: Record<string, Hud>) => void;
   'tv:haptic': (msg: { pid: string; kind: HapticKind }) => void;
+  'tv:pong': (pong: Pong) => void;
   'tv:kick': (pid: string) => void;
   'tv:addLocal': (ack: (res: Ack<{ id: string }>) => void) => void;
   'tv:pick': (msg: { pid: string; character: string; body: string }) => void;
@@ -390,6 +405,7 @@ export interface ClientToServerEvents {
   'tv:report': (report: RaceReport, ack: (res: Ack<RecordNews[]>) => void) => void;
   // phone
   'p:input': (input: Input) => void;
+  'p:ping': (ping: Ping) => void;
   'p:pick': (pick: { character: string; body: string }) => void;
   'p:ready': (ready: boolean) => void;
   'p:settings': (patch: RoomSettingsPatch) => void;

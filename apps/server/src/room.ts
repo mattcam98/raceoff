@@ -8,7 +8,7 @@
  */
 import {
   BodyIdSchema, CharacterIdSchema, CHARACTERS, CommandWhenSchema, GameStatusSchema, GiantMoveSchema, HAPTIC_KINDS, HudsSchema, IDLE_STATUS, InputSchema, MAX_PLAYERS, MAX_ROOM_PLAYERS,
-  MenuCommandSchema, NameSchema, PickSchema, RaceReportSchema, RoomSettingsPatchSchema, RoomSettingsSchema,
+  MenuCommandSchema, NameSchema, PickSchema, PingSchema, PongSchema, RaceReportSchema, RoomSettingsPatchSchema, RoomSettingsSchema,
   type ClientToServerEvents, type GameStatus, type LiveRoomView, type PlayerInfo, type RoomSettings, type RoomView, type ServerToClientEvents,
 } from '@raceoff/shared';
 import type { Server, Socket } from 'socket.io';
@@ -320,6 +320,10 @@ export class Room {
       if (!msg || !HAPTIC_KINDS.includes(msg.kind)) return;
       this.seats.get(msg.pid)?.socket?.emit('haptic', msg.kind);
     });
+    socket.on('tv:pong', (raw) => {
+      const pong = PongSchema.safeParse(raw);
+      if (pong.success) this.seats.get(pong.data.pid)?.socket?.emit('pong', pong.data.n);
+    });
     socket.on('tv:kick', (pid) => {
       if (typeof pid === 'string') this.remove(pid, 'kicked');
     });
@@ -391,6 +395,10 @@ export class Room {
       const input = InputSchema.safeParse(raw);
       if (!input.success || !this.tv) return;
       this.tv.emit('input', { ...input.data, pid: playerId });
+    });
+    socket.on('p:ping', (raw) => {
+      const ping = PingSchema.safeParse(raw);
+      if (ping.success) this.tv?.emit('ping', { ...ping.data, pid: playerId });
     });
     socket.on('p:pick', (raw) => {
       const pick = PickSchema.safeParse(raw);

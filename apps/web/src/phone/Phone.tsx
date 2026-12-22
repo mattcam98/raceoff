@@ -153,6 +153,7 @@ function Seated({ code, seat, onLost }: { code: string; seat: Seat; onLost: () =
   return (
     <div className="phone-shell" style={{ '--pc': PLAYER_COLORS[me.slot] } as React.CSSProperties}>
       {offline && <div className="offline">{game.phase === 'race' && game.racers.includes(me.id) ? 'Reconnecting… a computer drives until you are back' : 'Reconnecting…'}</div>}
+      {!offline && snap.weak && <div className="offline offline--soft">Slow connection: steering may lag. Move closer to the Wi-Fi.</div>}
       {!room.tvConnected && game.phase !== 'race' && <div className="offline offline--soft">The TV is not connected</div>}
       {body}
     </div>

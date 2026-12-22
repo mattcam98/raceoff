@@ -30,6 +30,11 @@ a button bitmask and an item-press counter 30 times a second (and on every
 change). An item press is any increase of the counter, so a dropped packet can
 never eat one.
 
+Once a second each phone also sends a ping that the TV answers, so what is measured
+is the way an input really goes: phone, server, TV and back. The phone warns when it
+is slow and reports it with its next ping; `director.network()` gives every phone's
+round trip, input rate and time since its last input as a plain object.
+
 ## Seats and the bench
 
 A room holds eight players; four have a kart. A player's `slot` says which: 0 to

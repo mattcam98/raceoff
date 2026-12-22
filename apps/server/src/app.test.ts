@@ -113,6 +113,29 @@ describe('play', () => {
     expect(input).toEqual({ s: -40, b: 5, i: 2, pid: join.body.playerId });
   });
 
+  it('carries a ping from a phone to the TV and back to that phone alone', async () => {
+    const { code, tv } = await room();
+    const a = await post<{ token: string; playerId: string }>(`/api/rooms/${code}/join`, { name: 'Pat' });
+    const b = await post<{ token: string }>(`/api/rooms/${code}/join`, { name: 'Bea' });
+    const phone = await open({ role: 'player', code, token: a.body.token });
+    const other = await open({ role: 'player', code, token: b.body.token });
+    let strays = 0;
+    other.on('pong', () => strays++);
+    const pings: unknown[] = [];
+    tv.on('ping', (p) => {
+      pings.push(p);
+      tv.emit('tv:pong', { pid: 5, n: 'x' } as never);
+      tv.emit('tv:pong', { pid: p.pid, n: p.n });
+    });
+    const back = next(phone, 'pong');
+    phone.emit('p:ping', { n: 'one', rtt: 5 } as never);
+    phone.emit('p:ping', { n: 3, rtt: -1 });
+    phone.emit('p:ping', { n: 4, rtt: 42.5 });
+    expect((await back)[0]).toBe(4);
+    expect(pings).toEqual([{ pid: a.body.playerId, n: 4, rtt: 42.5 }]);
+    expect(strays).toBe(0);
+  });
+
   it('drops malformed input', async () => {
     const { code, tv } = await room();
     const join = await post<{ token: string }>(`/api/rooms/${code}/join`, { name: 'Pat' });
