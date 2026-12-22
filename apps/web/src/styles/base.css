@@ -41,6 +41,9 @@
   box-sizing: border-box;
 }
 
+html {
+  background: var(--paper-2);
+}
 html,
 body,
 #root {
@@ -49,7 +52,6 @@ body,
 }
 
 body {
-  background: var(--paper-2);
   color: var(--text);
   font-family: var(--font-body);
   font-size: 16px;
@@ -79,6 +81,13 @@ button {
   outline: 0.17em solid var(--ink);
   outline-offset: 0.17em;
   box-shadow: 0 0 0 0.5em var(--mustard) !important;
+}
+
+/* Their large type would make a ring that covers the words around them. */
+input:focus-visible {
+  outline-width: 3px;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 8px var(--mustard) !important;
 }
 
 a {

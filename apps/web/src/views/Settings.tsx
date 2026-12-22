@@ -218,7 +218,7 @@ function Panel({ view, onView, onSignedOut }: { view: AdminView; onView: (v: Adm
       <Section title="New rooms start with" lead="What the lobby is set to when a room is made. Players can still change it." wide>
         <div className="set-race">
           <Row label="Mode">
-            <Seg value={draft.roomDefaults.mode} options={[['gp', 'Grand Prix'], ['race', 'Single race']]} onChange={(mode) => patchRoom({ mode })} />
+            <Seg value={draft.roomDefaults.mode} options={[['gp', 'Grand Prix'], ['race', 'One race']]} onChange={(mode) => patchRoom({ mode })} />
           </Row>
           {draft.roomDefaults.mode === 'gp' ? (
             <Row label="Cup">

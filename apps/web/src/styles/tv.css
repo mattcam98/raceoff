@@ -15,6 +15,8 @@
   --radius: 0.36em;
   --radius-s: 0.3em;
   --edge-w: 0.14em;
+  /* Again: the one on :root was worked out there, with its width in pixels. */
+  --edge-line: var(--edge-w) solid var(--ink);
   --shadow: 0.22em 0.22em 0 rgb(35 31 43 / 0.3);
 }
 /* The shared controls (base.css) are sized in rem and pixels for phones: on the TV they follow the screen. */
@@ -27,6 +29,11 @@
 }
 .tv .btn--big {
   font-size: 1.5em;
+}
+.tv input:focus-visible {
+  outline-width: 0.17em;
+  outline-offset: 0.17em;
+  box-shadow: 0 0 0 0.5em var(--mustard) !important;
 }
 .tv .icon-btn {
   width: 1.8em;
@@ -471,6 +478,9 @@ button.seat__state:hover {
   flex: 1;
   min-height: 0;
   display: grid;
+  /* A cup's three tracks stand side by side. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   border: var(--edge-line);
   border-radius: var(--radius-s);
   overflow: hidden;
@@ -482,7 +492,7 @@ button.seat__state:hover {
   background: var(--tc);
 }
 .event__art > span + span {
-  border-top: var(--edge-line);
+  border-left: var(--edge-line);
 }
 .event__any {
   background: var(--mustard) !important;

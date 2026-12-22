@@ -15,6 +15,8 @@ test('everything on the TV can be read from the sofa, and nothing in a race lies
   test.slow();
   const { tv, code } = room;
   const check = async (screen: string) => {
+    // As it stands once put down: a message or a card on its way in may cross another for a moment.
+    await tv.evaluate(() => document.getAnimations().forEach((a) => a.effect!.getComputedTiming().endTime !== Infinity && a.finish()));
     const { smallest, text, overlaps } = await readTv(tv);
     expect.soft(smallest, `${screen}: "${text}" is the smallest text`).toBeGreaterThanOrEqual(SMALLEST - 0.1);
     expect.soft(overlaps, `${screen}: things on top of each other`).toEqual([]);

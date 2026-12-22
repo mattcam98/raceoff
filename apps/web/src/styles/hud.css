@@ -487,6 +487,10 @@
   /* Over the seams of a split screen. */
   z-index: 1;
 }
+/* The countdown has the middle of the screen to itself. */
+.hud[data-views='4']:has(.hud-count:not([data-state='hidden'])) .hud-map {
+  visibility: hidden;
+}
 .hud-map[hidden] {
   display: none;
 }

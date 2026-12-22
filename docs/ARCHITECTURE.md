@@ -136,8 +136,9 @@ without anyone spending long behind a wall.
   rather than diving after it, leaves out karts right in front of its lens, and
   rises to look over a wall rather than sit in it; with reduced motion it holds
   still: no shake, roll, zoom or speed blur),
-  shared table-top (framing the box round the players by the lens and the
-  screen's shape), the intro (a crane round the whole table, then a swoop down
+  shared table-top (`sharedView.ts`: as close as keeps every player inside an
+  ellipse on the screen, so the corners stay free for their numbers, and where
+  each name tag goes), the intro (a crane round the whole table, then a swoop down
   behind the grid), and a cinematic orbit for the lobby's demo race, results and
   podium.
 - `post.ts` runs the picture after the scene: depth of field per viewport (the
@@ -147,8 +148,13 @@ without anyone spending long behind a wall.
   sRGB output and dithers after them. Every shader a race can need is compiled
   while the track is built, not mid-race.
 - If the browser takes the WebGL context away, the view says so (`onLost`), the
-  race holds under a "Restoring picture" notice, and carries on when it is back.
+  race holds under a "Bringing the picture back" notice, and carries on when it is back.
   A closed room gives its context back at once: a browser only keeps so many.
+- `tv/hud.ts` is the race's numbers, plain DOM over the canvas. Each player's
+  messages go through one queue (`banners.ts`): one at a time, the urgent first,
+  old news dropped. On the TV 1em is the smallest text, 26 px at 1080 lines, and
+  everything is sized from it (`styles/tv.css`); `e2e/text.spec.ts` checks that
+  on every screen, and that nothing in a race lies on top of anything else.
 - `lib/options.ts` keeps this TV's own options on the device (picture, camera
   motion, volumes, mute); the pause menu and keys set them, the view and the
   sound follow them.

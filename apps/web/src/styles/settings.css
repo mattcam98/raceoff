@@ -360,3 +360,13 @@
 .set-save__msg--bad {
   text-decoration: underline;
 }
+
+/* On a phone a long choice goes on to a second row. */
+@media (max-width: 520px) {
+  .set-card .seg {
+    flex-wrap: wrap;
+  }
+  .set-card .seg button {
+    flex: 1 0 auto;
+  }
+}

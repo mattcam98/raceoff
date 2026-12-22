@@ -157,14 +157,15 @@ back-of-the-field odds; **Off** removes items.
 - **Grand Prix**: a cup of three tracks. Points per place are 15, 12, 10, 8,
   6, 4, 2, 1; the cup leader starts each race at the back. Top three get the
   podium.
-- **Single race**: any track, or a surprise.
-- **Speed** 50cc, 100cc or 150cc; **Computers** easy, normal or hard (they ease
-  off when far ahead of the players and push when far behind); **Racers**
-  1 to 8; **Laps** 1 to 5.
+- **One race**: any track, or a surprise.
+- **Speed** 50cc, 100cc or 150cc; **Laps** 1 to 5.
+- Under **More**: **Racers** 1 to 8; **Computers** easy, normal or hard (they
+  ease off when far ahead of the players and push when far behind); **Items**
+  normal, frantic or off; and the two below.
 - **Screen**: *Split* gives each player their own chase camera (side by side
   for two, quarters for three or four, with a live overview in the spare
   quarter). *Shared* is one table-top camera that keeps everyone in shot,
-  like the old miniature racers.
+  each with a name tag, like the old miniature racers.
 - **Giant's Hand**: on or off (below).
 
 ### The Giant's Hand
@@ -197,7 +198,7 @@ races, which end a few seconds after the last human finishes, as before.
 Every race reports the players' times to the server. Track records (fastest
 three-lap race at 100cc or faster, and best lap at any length) and a table of
 cups, wins and podiums by name are kept in `DATA_DIR/records.json` and shown in
-the lobby's **Hall of Fame** tab and at `/records`.
+the lobby under **Records** and at `/records`.
 
 ## How it is built
 
@@ -226,7 +227,8 @@ does the same drawing locally. One file: `npx playwright test -c e2e split`
 `npm run shoot` builds the game, opens the TV in Edge on the real graphics
 card, has the computer drive the players to the moment asked for, and saves a
 picture with a `.json` beside it: the graphics card, draw calls, triangles,
-textures, shader programs, and frame times (median, 95th and 99th percentile)
+textures, shader programs, the smallest text on the TV and anything on it that
+overlaps (`tvText`), and frame times (median, 95th and 99th percentile)
 over five seconds of running with the frame rate uncapped.
 
 ```sh
