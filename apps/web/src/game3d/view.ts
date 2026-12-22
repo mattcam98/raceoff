@@ -16,6 +16,7 @@ import { headlightTexture } from './fxTextures';
 import { ItemsView } from './items3d';
 import { animateKart } from './kartAnim';
 import { buildKart, shieldUniforms, type KartRig } from './kartModel';
+import { overWalls } from './overWalls';
 import { Post, type PostView } from './post';
 import { Quality, TIERS, type QualityMode } from './quality';
 import { roomUniforms } from './rooms';
@@ -803,6 +804,10 @@ export class GameView {
       want.z = kp.z + (want.z - kp.z) * c.reach;
       want.y += (1 - c.reach) * 1.8;
     }
+    // A wall in the way, or the lens in one: rise and look over it.
+    const over = overWalls(this.track!.query((kp.x + want.x) / 2, (kp.z + want.z) / 2, dist / 2 + 2, (nearBuf.length = 0, nearBuf)), kp.x, kp.z, want.x, want.z, k.groundY);
+    const lifted = over > want.y;
+    if (lifted) want.y = over;
     // Off the edge: the camera stays at the edge and watches the kart drop, rather than diving after it into the
     // table (or the bath) and showing their insides. The lift back up brings it along again.
     if (k.grounded && k.respawnT === 0) c.edgeY = kp.y;
@@ -814,7 +819,7 @@ export class GameView {
     }
     c.pos.x = damp(c.pos.x, want.x, 12, dt);
     c.pos.z = damp(c.pos.z, want.z, 12, dt);
-    c.pos.y = damp(c.pos.y, want.y, 6, dt);
+    c.pos.y = damp(c.pos.y, want.y, lifted ? 12 : 6, dt);
     // Look a little ahead, and into the corner while drifting, so the way out of the bend is in view.
     const lookAhead = 3.5 + sp * 1.5;
     const inside = k.driftDir * 1.3;
@@ -848,7 +853,7 @@ export class GameView {
 
   /**
    * The share of the line from the kart to where its camera wants to be that is clear of solid props. Walls are
-   * low and left out; props have no height in the physics, so any of them counts as tall enough to hide a kart.
+   * low and looked over instead (overWalls); props have no height in the physics, so any of them counts as tall enough to hide a kart.
    */
   private clearReach(x0: number, z0: number, x1: number, z1: number) {
     const near = this.track!.query((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 1, (nearBuf.length = 0, nearBuf));
