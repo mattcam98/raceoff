@@ -308,7 +308,7 @@ export const THEMES: Record<string, Theme> = {
     // High summer noon: a hard sun and short shadows.
     sun: { color: '#fff0cf', intensity: 2.8, x: -220, y: 400, z: -120 },
     hemi: { sky: '#bfe3ff', ground: '#8fae55', intensity: 1.4 },
-    ground: () => mat('#c3d3a4', { map: tex.grass() }),
+    ground: () => mat('#b9b793', { map: tex.grass() }),
     groundRepeat: 26,
     groundRelief: { strength: 2.5, invert: true },
     // Packed, sun-baked earth.
@@ -317,7 +317,8 @@ export const THEMES: Record<string, Theme> = {
     skirt: () => mat('#ffffff', { map: tex.sand() }),
     curb: ['#ff7a1a', '#ffffff'],
     wall: 'stone',
-    look: lookWith({ saturation: 1.12 }),
+    // Pale curbs in full sun need no help to look bright.
+    look: lookWith({ saturation: 1, bloom: 0.1 }, { sun: 1 }),
     backdrop: (t, th) => {
       const g = new THREE.Group();
       g.add(buildSky(new THREE.Vector3(th.sun.x, th.sun.y, th.sun.z)));
@@ -421,7 +422,7 @@ export const THEMES: Record<string, Theme> = {
     curb: ['#ff8a24', '#fff5e1'],
     wall: 'tire',
     night: true,
-    look: lookWith({ vignette: 0.28, bloom: 0.5 }, { env: 1, hemi: 0.75, sun: 1 }),
+    look: lookWith({ vignette: 0.28, bloom: 0.2 }, { env: 1, hemi: 0.75, sun: 1 }),
     backdrop: (t, th) => {
       const g = new THREE.Group();
       const at0 = floorRoom(t);

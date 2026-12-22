@@ -294,8 +294,8 @@ export class GameView {
       for (const l of this.extraLights) this.scene.remove(l);
       this.extraLights = [];
       if (th.night) {
-        for (const [x, z, c] of [[-80, -40, '#ffcf8a'], [90, 50, '#8ad4ff'], [0, 0, '#ffffff']] as [number, number, string][]) {
-          const pl = new THREE.PointLight(c, 3500, 260, 1.6);
+        for (const [x, z, c] of [[-80, -40, '#ffcf8a'], [90, 50, '#ffc48a'], [0, 0, '#ffe2bd']] as [number, number, string][]) {
+          const pl = new THREE.PointLight(c, 900, 260, 1.6);
           pl.position.set(cx + x, track.def.floorY + 60, cz + z);
           this.scene.add(pl);
           this.extraLights.push(pl);
