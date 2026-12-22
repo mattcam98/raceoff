@@ -5,7 +5,7 @@ import { audioReady, play, setVolumes, unlockAudio, watchAudio } from '../audio/
 import { GameView } from '../game3d/view';
 import { loadModels } from '../game3d/models';
 import { api, TvLink, useLink } from '../lib/net';
-import { options } from '../lib/options';
+import { options, reducedMotion } from '../lib/options';
 import { tvKey } from '../lib/storage';
 import { useWakeLock } from '../lib/wakeLock';
 import { Loading } from '../App';
@@ -56,7 +56,7 @@ export function Tv({ code }: { code: string }) {
       <div className="screen-center">
         <Logo />
         <p>Room {code} is being shown on another screen.</p>
-        <button className="btn btn--host" onClick={() => go('/tv')}>
+        <button className="btn btn--go" onClick={() => go('/tv')}>
           Start a new room here
         </button>
       </div>
@@ -72,7 +72,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
   const hudRef = useRef<HTMLDivElement>(null);
   const [director, setDirector] = useState<Director | null>(null);
   const [sound, setSound] = useState(audioReady());
-  const { muted } = useSyncExternalStore(options.subscribe, options.get);
+  const { muted, motion } = useSyncExternalStore(options.subscribe, options.get);
   const [lost, setLost] = useState(false);
   const [, go] = useLocation();
   // The corner buttons get out of the way once nobody is at the mouse.
@@ -103,6 +103,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
     const canvas = canvasRef.current!;
     const view = new GameView(canvas);
     const hud = new Hud(hudRef.current!);
+    view.onTags = (tags) => hud.tags(tags);
     const d = new Director(link, view, hud);
     // No picture: hold the race until it is back, unless someone had paused it already or nobody is looking.
     let held = false;
@@ -200,7 +201,7 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
       <div className="screen-center">
         <Logo />
         <p>{snap.reason === 'no_room' ? `Room ${code} has closed.` : 'This screen can no longer show that room.'}</p>
-        <button className="btn btn--host" onClick={() => go('/tv')}>
+        <button className="btn btn--go" onClick={() => go('/tv')}>
           Start a new room
         </button>
       </div>
@@ -210,32 +211,32 @@ function TvRoom({ code, roomKey }: { code: string; roomKey: string }) {
       <div className="screen-center">
         <Logo />
         <p>{snap.reason === 'replaced' ? 'This room was opened on another screen.' : 'The room has closed.'}</p>
-        <button className="btn btn--host" onClick={() => go('/tv')}>
+        <button className="btn btn--go" onClick={() => go('/tv')}>
           Start a new room
         </button>
       </div>
     );
 
   return (
-    <div className="tv" onPointerDown={() => !audioReady() && enableSound()}>
+    <div className={`tv${reducedMotion(motion) ? ' is-calm' : ''}`} onPointerDown={() => !audioReady() && enableSound()}>
       <canvas ref={canvasRef} className="tv__canvas" />
       <div ref={hudRef} className="tv__hud" />
       {director && snap?.room && <TvOverlay director={director} link={link} room={snap.room} awake={awake} />}
-      {!models && <span className="pill tv__status">Unpacking the toys…</span>}
+      {!models && <p className="notice notice--paper tv__status">Unpacking the toys…</p>}
       {lost && <Restoring />}
-      {snap?.status === 'reconnecting' && <span className="pill pill--warn tv__status">Reconnecting…</span>}
+      {snap?.status === 'reconnecting' && <p className="notice tv__status" role="status">Reconnecting…</p>}
       <div className={`tv__corner${idle && sound ? ' is-idle' : ''}`}>
         {!sound && (
-          <button className="pill pill--sound" onClick={enableSound}>
+          <button className="btn" onClick={enableSound}>
             <Icon name="sound" /> Click for sound
           </button>
         )}
         {sound && (
-          <button className="pill pill--icon" onClick={toggleMute} title={muted ? 'Sound on (M)' : 'Mute (M)'} aria-label="Mute" aria-pressed={muted}>
+          <button className="icon-btn" onClick={toggleMute} title={muted ? 'Sound on (M)' : 'Mute (M)'} aria-label="Mute" aria-pressed={muted}>
             <Icon name={muted ? 'muted' : 'sound'} />
           </button>
         )}
-        <button className="pill pill--icon" onClick={toggleFullscreen} title="Full screen (F)" aria-label="Full screen">
+        <button className="icon-btn" onClick={toggleFullscreen} title="Full screen (F)" aria-label="Full screen">
           <Icon name="fullscreen" />
         </button>
       </div>
@@ -253,8 +254,8 @@ function Restoring() {
   return (
     <div className="modal tv__restoring" role="alert">
       <div className="modal__card">
-        <h2>Restoring picture…</h2>
-        <p>{stuck ? 'The picture has not come back. Reloading keeps the room and its players, but goes back to the lobby.' : 'Everything is on hold until it is back.'}</p>
+        <h2>Bringing the picture back</h2>
+        <p>{stuck ? 'The picture has not come back. Reload to go back to the lobby. The room and its players stay.' : 'The race waits until it is back.'}</p>
         {stuck && (
           <button className="btn btn--go" autoFocus onClick={() => window.location.reload()}>
             Reload

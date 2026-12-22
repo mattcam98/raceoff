@@ -7,7 +7,7 @@ import { Loading } from '../App';
 import { api, PhoneLink, useLink } from '../lib/net';
 import { useWakeLock } from '../lib/wakeLock';
 import { prefs, seat as seatStore, type Seat } from '../lib/storage';
-import { formatTime, ordinal, portrait } from '../ui/art';
+import { formatTime, ordinal } from '../ui/art';
 import { Icon } from '../ui/Icon';
 import { Logo } from '../ui/Logo';
 import { Face, Medal } from '../ui/Racer';
@@ -64,10 +64,11 @@ function Join({ code, onJoined }: { code: string; onJoined: (s: Seat) => void })
         </div>
       ) : (
         <form className="card" onSubmit={submit}>
-          <p className="eyebrow">Room {code}</p>
-          <h2>What should we call you?</h2>
+          <p>Room {code}</p>
+          <h2 id="name-label">What should we call you?</h2>
           <input
             className="name-input"
+            aria-labelledby="name-label"
             value={name}
             maxLength={NAME_MAX}
             onChange={(e) => setName(e.target.value)}
@@ -76,7 +77,11 @@ function Join({ code, onJoined }: { code: string; onJoined: (s: Seat) => void })
             autoFocus
             enterKeyHint="go"
           />
-          {error && <p className="notice">{error}</p>}
+          {error && (
+            <p className="notice" role="alert">
+              {error}
+            </p>
+          )}
           <button className="btn btn--go btn--big" disabled={!name.trim() || busy}>
             {busy ? 'Joining…' : 'Join race'}
           </button>
@@ -224,10 +229,10 @@ function Pick({ link, me, room, vip, startIn }: { link: PhoneLink; me: PlayerInf
         <b>{me.name}</b>
         {vip && (
           <nav className="mini-tabs">
-            <button className={view === 'kart' ? 'is-on' : ''} onClick={() => setView('kart')}>
+            <button className={view === 'kart' ? 'is-on' : ''} aria-pressed={view === 'kart'} onClick={() => setView('kart')}>
               Kart
             </button>
-            <button className={view === 'settings' ? 'is-on' : ''} onClick={() => setView('settings')}>
+            <button className={view === 'settings' ? 'is-on' : ''} aria-pressed={view === 'settings'} onClick={() => setView('settings')}>
               Race
             </button>
           </nav>
@@ -243,8 +248,8 @@ function Pick({ link, me, room, vip, startIn }: { link: PhoneLink; me: PlayerInf
       ) : (
         <>
           <DrivingHelp />
-          <section className="pick-hero" style={{ '--cc': ch.color } as React.CSSProperties}>
-            <div className="pick-hero__face" dangerouslySetInnerHTML={{ __html: portrait(ch.id) }} />
+          <section className="pick-hero">
+            <Face character={ch.id} />
             <div>
               <h2>{ch.name}</h2>
               <p>{ch.tagline}</p>
@@ -262,7 +267,7 @@ function Pick({ link, me, room, vip, startIn }: { link: PhoneLink; me: PlayerInf
               </dl>
             </div>
           </section>
-          <div className="pick-grid" role="radiogroup" aria-label="Character">
+          <div className="pick-grid" role="radiogroup" aria-label="Driver">
             {CHARACTERS.map((c) => {
               const other = takenBy(c.id);
               return (
@@ -271,13 +276,16 @@ function Pick({ link, me, room, vip, startIn }: { link: PhoneLink; me: PlayerInf
                   role="radio"
                   aria-checked={c.id === me.character}
                   className={`pick-face${c.id === me.character ? ' is-on' : ''}${other ? ' is-taken' : ''}`}
-                  style={{ '--cc': c.color } as React.CSSProperties}
                   disabled={me.ready}
                   onClick={() => pick(c.id, me.body)}
                 >
-                  <i dangerouslySetInnerHTML={{ __html: portrait(c.id) }} />
+                  <Face character={c.id} />
                   <span>{c.name}</span>
-                  {other && <em style={{ background: PLAYER_COLORS[other.slot] }}>{PLAYER_LABELS[other.slot]}</em>}
+                  {other && (
+                    <em className="tag" style={{ '--pc': PLAYER_COLORS[other.slot] } as React.CSSProperties}>
+                      {PLAYER_LABELS[other.slot]}
+                    </em>
+                  )}
                 </button>
               );
             })}
@@ -317,7 +325,7 @@ function Pick({ link, me, room, vip, startIn }: { link: PhoneLink; me: PlayerInf
           </button>
         ) : onBench(me) ? null : vip ? (
           <>
-            <button className={`btn btn--big ${me.ready ? 'btn--ghost' : 'btn--ready'}`} onClick={() => (buzz('tick'), link.ready(!me.ready))}>
+            <button className={`btn btn--big ${me.ready ? '' : 'btn--ready'}`} onClick={() => (buzz('tick'), link.ready(!me.ready))}>
               {me.ready ? 'Change kart' : 'Ready'}
             </button>
             <button className="btn btn--go btn--big" onClick={() => (buzz('go'), link.command('start'))}>
@@ -325,7 +333,7 @@ function Pick({ link, me, room, vip, startIn }: { link: PhoneLink; me: PlayerInf
             </button>
           </>
         ) : (
-          <button className={`btn btn--big btn--wide ${me.ready ? 'btn--ghost' : 'btn--ready'}`} onClick={() => (buzz('tick'), link.ready(!me.ready))}>
+          <button className={`btn btn--big btn--wide ${me.ready ? '' : 'btn--ready'}`} onClick={() => (buzz('tick'), link.ready(!me.ready))}>
             {me.ready ? 'Ready! Tap to change' : 'Ready'}
           </button>
         )}
@@ -344,7 +352,7 @@ function VipSettings({ link, room }: { link: PhoneLink; room: RoomView }) {
   return (
     <section className="vip">
       <Field label="Mode">
-        <Seg value={s.mode} options={[['gp', 'Grand Prix'], ['race', 'Single race']]} onChange={(mode) => set({ mode })} />
+        <Seg value={s.mode} options={[['gp', 'Grand Prix'], ['race', 'One race']]} onChange={(mode) => set({ mode })} />
       </Field>
       {s.mode === 'gp' ? (
         <Field label="Cup">
@@ -432,10 +440,10 @@ function After({ link, me, game, vip, room }: { link: PhoneLink; me: PlayerInfo;
       <section className="after-hero">
         {mine && <div className={`after-place after-place--${Math.min(mine.place, 4)}`}>{ordinal(mine.place)}</div>}
         <h2>{title}</h2>
-        {t && game.phase === 'results' && <p className="dim">{t.name}</p>}
+        {t && game.phase === 'results' && <p>{t.name}</p>}
         {mine && game.phase === 'results' && (
           <p className="after-stats">
-            {mine.time !== null ? formatTime(mine.time) : 'Did not finish'} · +{mine.points} pts · {mine.total} total
+            {mine.time !== null ? formatTime(mine.time) : 'Not home'} · {mine.points} points · {mine.total} in all
           </p>
         )}
         {mine && game.phase !== 'results' && <p className="after-stats">{mine.total} points</p>}
@@ -447,7 +455,7 @@ function After({ link, me, game, vip, room }: { link: PhoneLink; me: PlayerInfo;
       </section>
       <ol className="after-list">
         {game.standings.slice(0, 8).map((s) => (
-          <li key={s.id} className={s.id === me.id ? 'is-me' : ''} style={{ '--pc': PLAYER_COLORS[s.slot] ?? 'transparent' } as React.CSSProperties}>
+          <li key={s.id} className={s.id === me.id ? 'is-me' : ''}>
             <Medal place={s.place} />
             <Face character={s.character} />
             <b>{s.name}</b>
@@ -460,7 +468,7 @@ function After({ link, me, game, vip, room }: { link: PhoneLink; me: PlayerInfo;
         <footer className="pick-foot">
           {game.phase === 'results' && single ? (
             <>
-              <button className="btn btn--ghost btn--big" onClick={() => link.command('lobby')}>
+              <button className="btn btn--big" onClick={() => link.command('lobby')}>
                 Lobby
               </button>
               <button className="btn btn--go btn--big" onClick={() => link.command('again')}>
@@ -469,7 +477,7 @@ function After({ link, me, game, vip, room }: { link: PhoneLink; me: PlayerInfo;
             </>
           ) : game.phase === 'podium' ? (
             <>
-              <button className="btn btn--ghost btn--big" onClick={() => link.command('lobby')}>
+              <button className="btn btn--big" onClick={() => link.command('lobby')}>
                 Lobby
               </button>
               <button className="btn btn--go btn--big" onClick={() => link.command('again')}>

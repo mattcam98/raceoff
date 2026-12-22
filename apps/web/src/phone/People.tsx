@@ -23,7 +23,7 @@ export function People({ link, me, room }: { link: PhoneLink; me: PlayerInfo; ro
               {!p.connected && <small>Phone asleep</small>}
               {vip && p.id !== me.id && (
                 <button
-                  className={`btn btn--tiny ${ask === p.id ? 'btn--danger' : 'btn--ghost'}`}
+                  className={`btn btn--tiny ${ask === p.id ? 'btn--danger' : ''}`}
                   aria-label={ask === p.id ? `Yes, remove ${p.name}` : `Remove ${p.name}`}
                   onClick={() => (ask === p.id ? link.kick(p.id) : setAsk(p.id))}
                 >
@@ -48,7 +48,7 @@ export function LeaveButton({ link, label }: { link: PhoneLink; label?: string }
   if (ask)
     return (
       <span className="leave">
-        <button className="btn btn--tiny btn--ghost" onClick={() => setAsk(false)}>
+        <button className="btn btn--tiny" onClick={() => setAsk(false)}>
           Stay
         </button>
         <button className="btn btn--tiny btn--danger" onClick={() => link.leave()}>
@@ -57,7 +57,7 @@ export function LeaveButton({ link, label }: { link: PhoneLink; label?: string }
       </span>
     );
   return label ? (
-    <button className="btn btn--ghost" onClick={() => setAsk(true)}>
+    <button className="btn" onClick={() => setAsk(true)}>
       {label}
     </button>
   ) : (
@@ -79,10 +79,10 @@ export function PauseSheet({ link, me, room }: { link: PhoneLink; me: PlayerInfo
               Resume
             </button>
             <button className="btn" onClick={() => link.command('again')}>
-              Restart race
+              Restart the race
             </button>
-            <button className="btn btn--ghost" onClick={() => link.command('lobby')}>
-              Quit to lobby
+            <button className="btn" onClick={() => link.command('lobby')}>
+              Quit to the lobby
             </button>
             {room.players.length > 1 && <People link={link} me={me} room={room} />}
           </>

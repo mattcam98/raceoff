@@ -2,8 +2,8 @@ import { normalizeRoomCode, ROOM_CODE_LENGTH } from '@raceoff/shared';
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { CHARACTERS } from '@raceoff/shared';
-import { portrait } from '../ui/art';
 import { Logo } from '../ui/Logo';
+import { Face } from '../ui/Racer';
 
 const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 
@@ -34,7 +34,7 @@ export function Home() {
         aria-label="Room code"
         autoFocus={touch}
       />
-      <button className="btn btn--go btn--big" disabled={!ready}>
+      <button className={`btn btn--big${touch ? ' btn--go' : ''}`} disabled={!ready}>
         Join
       </button>
     </form>
@@ -42,8 +42,8 @@ export function Home() {
   const host = (
     <div className="home-card home-card--host">
       <h2>Host on this screen</h2>
-      <p>Put this on the TV. Up to eight players join with their phones: four race at a time, and computers fill the grid.</p>
-      <button className="btn btn--host btn--big" onClick={() => go('/tv')}>
+      <p>Put this on the TV. Up to eight people join with their phones. Four race at a time, and computers fill the grid.</p>
+      <button className={`btn btn--big${touch ? '' : ' btn--go'}`} onClick={() => go('/tv')}>
         Start a room
       </button>
     </div>
@@ -55,8 +55,8 @@ export function Home() {
         <Logo size="l" />
         <p className="home__tag">Tiny karts. Giant kitchen. Your phone is the wheel.</p>
         <div className="home__faces" aria-hidden>
-          {CHARACTERS.map((c, i) => (
-            <i key={c.id} style={{ animationDelay: `${i * 70}ms` }} dangerouslySetInnerHTML={{ __html: portrait(c.id) }} />
+          {CHARACTERS.map((c) => (
+            <Face key={c.id} character={c.id} />
           ))}
         </div>
       </div>

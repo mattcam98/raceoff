@@ -428,5 +428,5 @@ export interface JoinResponse {
 }
 
 /** By player slot: the four racers, then the bench (the sleeve of a bench player's giant hand). */
-export const PLAYER_COLORS = ['#ff4d6d', '#3d9bff', '#ffc233', '#3ddc84', '#b78bff', '#ff9248', '#4fd8e8', '#ff8fc7'] as const;
+export const PLAYER_COLORS = ['#f2452d', '#5bb8f0', '#ffc02e', '#58b84a', '#2fb3ae', '#ff9248', '#f29bb8', '#d9b082'] as const;
 export const PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4', 'Bench', 'Bench', 'Bench', 'Bench'] as const;

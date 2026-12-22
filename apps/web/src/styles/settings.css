@@ -1,4 +1,4 @@
-/* The settings page: glass cards on the night backdrop, in the RaceOff kit. */
+/* The settings page: the same paper cards and controls as the rest (base.css). */
 
 .set-page {
   max-width: 1120px;
@@ -39,15 +39,11 @@
 }
 
 .set-card {
-  background: var(--glass);
-  border-radius: var(--radius-l);
   padding: 22px;
-  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
   display: grid;
   gap: 16px;
   align-content: start;
   min-width: 0;
-  animation: slide-up 360ms var(--ease-out) both;
 }
 .set-card--wide {
   grid-column: 1 / -1;
@@ -95,21 +91,16 @@
 .set-input,
 .set-select {
   width: 100%;
-  border: 0;
-  border-radius: 12px;
-  background: rgb(0 0 0 / 0.32);
-  box-shadow: inset 0 0 0 2px var(--line);
-  padding: 11px 14px;
+  border: var(--edge-line);
+  border-radius: var(--radius-s);
+  background: #fff;
+  color: var(--text);
+  padding: 9px 12px;
   font-size: 1rem;
-  outline: none;
-  transition: box-shadow 120ms;
-}
-.set-input:focus,
-.set-select:focus {
-  box-shadow: inset 0 0 0 2px var(--sun);
 }
 .set-input.is-bad {
-  box-shadow: inset 0 0 0 2px var(--race);
+  border-color: var(--tomato);
+  background: color-mix(in srgb, var(--tomato) 12%, #fff);
 }
 .set-input--code {
   font-family: var(--font-display);
@@ -121,12 +112,11 @@
 .set-select {
   width: auto;
   min-width: 200px;
-  background-color: var(--ink-700);
 }
 
 .set-hint {
   margin: 0;
-  color: var(--text-faint);
+  color: var(--text-dim);
   font-size: 0.92rem;
 }
 .set-hint code,
@@ -134,29 +124,32 @@
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   font-size: 0.88em;
   color: var(--text);
-  background: rgb(0 0 0 / 0.3);
+  background: var(--paper-2);
   padding: 1px 6px;
   border-radius: 6px;
   word-break: break-all;
 }
-.set-hint--warn {
-  color: var(--sun);
+.set-hint--warn,
+.set-hint--good {
+  padding: 4px 10px;
+  border-left: 6px solid var(--mustard);
+  color: var(--text);
+  font-weight: 600;
 }
 .set-hint--good {
-  color: var(--mint);
+  border-color: var(--leaf);
 }
 .set-empty {
   margin: 0;
-  color: var(--text-faint);
-  font-style: italic;
+  color: var(--text-dim);
 }
 
 .set-copy {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgb(0 0 0 / 0.3);
-  border-radius: 12px;
+  border: 2px solid var(--rule);
+  border-radius: var(--radius-s);
   padding: 8px 8px 8px 14px;
 }
 .set-copy code {
@@ -184,9 +177,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
-  background: rgb(0 0 0 / 0.22);
-  border-radius: 14px;
-  padding: 10px 12px;
+  border-top: 2px solid var(--rule);
+  padding: 10px 0;
 }
 .set-rooms__code {
   font-family: var(--font-display);
@@ -210,23 +202,22 @@
   font-style: normal;
   font-weight: 700;
   font-size: 0.88rem;
-  background: rgb(255 255 255 / 0.08);
+  background: var(--paper-2);
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: 6px;
 }
 .set-rooms__players i.is-away {
-  opacity: 0.5;
+  opacity: 0.65;
 }
 .set-dot {
-  width: 10px;
-  height: 10px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: var(--text-faint);
+  border: 2px solid var(--ink);
   flex: none;
 }
 .set-dot.is-on {
-  background: var(--mint);
-  box-shadow: 0 0 0 4px rgb(61 220 132 / 0.2);
+  background: var(--leaf);
 }
 
 /* Hall of Fame names */
@@ -244,11 +235,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 4px 6px 12px;
-  border-radius: 10px;
+  padding: 6px 4px;
 }
-.set-names li:nth-child(odd) {
-  background: rgb(0 0 0 / 0.18);
+.set-names li + li {
+  border-top: 2px solid var(--rule);
 }
 .set-names span {
   font-weight: 700;
@@ -261,8 +251,6 @@
   align-items: center;
   gap: 8px;
   font-weight: 700;
-  color: var(--sun);
-  animation: pop-in 180ms var(--spring) both;
 }
 
 /* Password and devices */
@@ -295,28 +283,24 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-  background: rgb(0 0 0 / 0.18);
-  border-radius: 12px;
-  padding: 9px 12px;
+  border-top: 2px solid var(--rule);
+  padding: 9px 0;
 }
 .set-devices small {
   flex-basis: 100%;
 }
 .set-tag {
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  background: var(--mint);
-  color: #0d2a19;
-  padding: 2px 8px;
-  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  background: var(--leaf);
+  color: var(--ink-deep);
+  padding: 1px 8px;
+  border-radius: 6px;
 }
 
 /* Activity */
 .set-table {
   overflow-x: auto;
-  border-radius: 12px;
 }
 .set-table table {
   width: 100%;
@@ -325,11 +309,11 @@
 }
 .set-table td {
   padding: 8px 10px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 2px solid var(--rule);
   white-space: nowrap;
 }
 .set-table tr.is-warn td:nth-child(2) {
-  color: var(--sun);
+  font-weight: 800;
 }
 .set-table__detail {
   color: var(--text-dim);
@@ -340,8 +324,8 @@
 .set-foot {
   grid-column: 1 / -1;
   text-align: center;
-  color: var(--text-faint);
-  font-size: 0.85rem;
+  color: var(--text-dim);
+  font-size: 0.9rem;
   padding-top: 8px;
 }
 
@@ -356,24 +340,23 @@
   align-items: center;
   gap: 12px;
   padding: 10px 10px 10px 20px;
-  border-radius: 18px;
-  background: var(--glass-strong);
-  backdrop-filter: blur(12px);
-  box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow);
-  animation: slide-up 260ms var(--ease-out) both;
+  border: var(--edge-line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  animation: deal 180ms var(--ease-out);
   max-width: calc(100vw - 32px);
 }
 .set-save.is-dirty {
-  box-shadow: inset 0 0 0 2px var(--sun), var(--shadow);
+  background: var(--mustard);
 }
 .set-save__msg {
   font-weight: 700;
   padding-right: 8px;
 }
 .set-save:not(.is-dirty) .set-save__msg {
-  color: var(--mint);
   padding: 4px 10px 4px 0;
 }
 .set-save__msg--bad {
-  color: var(--race) !important;
+  text-decoration: underline;
 }

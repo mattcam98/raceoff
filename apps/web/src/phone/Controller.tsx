@@ -412,6 +412,7 @@ export function Controller({ link, me, game, vip, room }: { link: PhoneLink; me:
     >
       <header className="pad__bar">
         <span className="tag">{PLAYER_LABELS[me.slot]}</span>
+        <b className="pad__name">{me.name}</b>
         <div className="pad__status">{status}</div>
         <span className="pad__spacer" />
         {vip && (
@@ -631,7 +632,7 @@ export function Controller({ link, me, game, vip, room }: { link: PhoneLink; me:
               </span>
             </label>
             {canVibrate() && <VibrationToggle />}
-            <p className="dim sheet__tip">
+            <p className="sheet__tip">
               Flick ITEM downwards to throw your item behind you. Drifting: hold DRIFT and steer into the bend to tighten it, out of it to widen it. Any lean into the bend charges
               fully. Let go for a boost: blue, orange, then purple sparks{canVibrate() ? ', one buzz per colour' : ''}.
             </p>
