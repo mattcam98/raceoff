@@ -724,8 +724,8 @@ export class GameView {
       this.fx.setScale(r.h * pr, cam.fov);
       if (r.kart >= 0) this.hideNear(cam, r.kart);
       // Set after the projection is made, so it changes only how soon three's LODs step down: in half the height a
-      // thing looks as small as it would twice as far off.
-      cam.zoom = Math.min(1, r.h / this.height);
+      // thing looks as small as it would twice as far off, and with four views there is less time for each: a bit sooner still.
+      cam.zoom = Math.min(1, r.h / this.height) ** 1.7;
       this.renderer.render(this.scene, cam);
       cam.zoom = 1;
       for (const t of this.world.tall) t.obj.visible = true;

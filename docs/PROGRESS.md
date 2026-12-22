@@ -43,3 +43,13 @@ Newest last. One line per verified step; what is left is at the end.
 - Detail follows size on screen, so a quarter-screen view uses lighter models: the heaviest four-view capture went from 1.76 to 1.00 million triangles, another from 1.46 to 1.34. Draws 462 and 665. (Races differ from run to run, so these are not the same moment.)
 - Podium: the camera now shows the winners' faces (it was behind them), second and third stand on the side their labels are, and the blocks match the art bible.
 - Still to do: models are 14 MB, all loaded before the first race (the bible allows 12).
+
+## Tracks and interface merged, and finished off
+- All six tracks have Blender barriers and signature props. The interface is rebuilt: nothing on the TV is under 26 px at 1080p, and a browser test checks sizes and overlaps.
+- The stapler on Desk filled the whole screen as a kart passed under it. It is now hidden in a view it would cover, and is red instead of near black.
+- Light: garage lamps washed the track out to white, and garden kerbs glowed. Both fixed.
+- Model download: 20.3 MB to about 11.4 MB (rounded geometry, leaner textures, the server's compression), with a test at 12 MB.
+- Four views at 12 s, draws and triangles in thousands: Breakfast 403 / 1,118, Desk 438 / 1,139, Bath 452 / 1,177, Sandbox 348 / 1,413, Toybox 590 / 1,735, Garage 542 / 1,599. The first three were measured before the last trim. Toybox and Garage are still over the bible's 1.5 million in busy moments.
+- Speed on a fast desktop, 1080p, high quality, four views in Garage: median 3 ms a frame. Processor slowed four times: one player 120 pictures a second, four players 54 (Garage) and 54 (Toybox), short of 60. Low quality gives 56, so the processor is the limit; the time is spread over all the draws with no single culprit. Fewer draws per kart is the next thing to try.
+- Kept on purpose: flat driver portraits, which match the interface.
+

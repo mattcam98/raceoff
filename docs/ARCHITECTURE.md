@@ -187,9 +187,14 @@ without anyone spending long behind a wall.
 - Karts (`kartModel.ts`) are animated by `kartAnim.ts`: spring suspension,
   steering, the driver leaning into corners, celebrating, dizzy after a hit.
   Props are in `props.ts` and one `prop*.ts` module per room.
-- Every model, texture (`textures.ts`, `prop*Tex.ts`), sound effect and engine
-  note (`audio/sound.ts`) and tune (`audio/music.ts`, nine of them written as
-  chord charts and melodies) is generated in code.
+- Karts, drivers, items, barriers and the main props come from Blender scripts
+  (`art/blender/`, loaded by `models.ts`; a model that fails to load leaves a
+  stand-in made in code). A test holds the whole set under 12 MB to download.
+- Everything else is generated in code: rooms and furniture, their textures
+  (`textures.ts`, `prop*Tex.ts`), sound effects and engine notes
+  (`audio/sound.ts`) and tunes (`audio/music.ts`, nine of them written as chord
+  charts and melodies). Backdrop furniture is built inside `scenery()`, which
+  halves its detail.
 
 **The developer panel** (F5, `tv/dev/`) is fetched the first time it is opened. `tuning.ts` changes each kart's
 `params` and the game's shared tables in place, and puts them back exactly; the director's `dev` object holds the

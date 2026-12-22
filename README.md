@@ -211,12 +211,14 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). In short: TypeScript
 throughout, npm workspaces, a small Express + Socket.IO server that keeps rooms
 and relays messages, and a React + three.js web app. The race itself is a pure
 simulation in `packages/game` that runs on the TV at a fixed 60 steps a second.
-Every model, texture, sound and tune is generated in code: there are no asset
-files.
+Karts, drivers, items, barriers and the main props are modelled by Blender
+scripts ([art/README.md](art/README.md)); the rest of each room, every sound and
+every tune is generated in code.
 
 ```sh
 npm test              # simulation and server tests, including full computer races on every track
 npm run typecheck
+npm run pack:models   # after rebuilding a Blender model: makes it quicker to download
 npm run e2e           # builds, then plays it in a real browser: a TV and up to four phones (e2e/)
 npx tsx scripts/trackmap.ts garage out.png   # a track's compiled map with a computer race traced over it
 npx tsx scripts/balance.ts                   # how fair the karts and characters are, over thousands of races (about a minute)

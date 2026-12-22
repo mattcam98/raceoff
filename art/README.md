@@ -6,7 +6,7 @@ Every model is a Python script for headless Blender. Nothing is hand-edited, so 
 "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b --factory-startup -P art/blender/char_zip.py
 ```
 
-writes `apps/web/public/models/char_zip.glb`, its textures (`_c` colour, `_n` normal, `_o` occlusion/roughness/metal, `_m` tint mask) and a small `.json`. Set `FORGE_OUT=<dir>` to write somewhere else and `FORGE_PREVIEW=<dir>` to render the finished asset there. An asset takes about 20 seconds; do not run more than two at once.
+writes `apps/web/public/models/char_zip.glb`, its textures (`_c` colour, `_n` normal, `_o` occlusion/roughness/metal, `_m` tint mask) and a small `.json`. Set `FORGE_OUT=<dir>` to write somewhere else and `FORGE_PREVIEW=<dir>` to render the finished asset there. An asset takes about 20 seconds; do not run more than two at once. Then run `npm run pack:models`, which rounds the geometry so it compresses well; a test fails if you forget.
 
 | File | Makes |
 |---|---|
