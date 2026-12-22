@@ -395,6 +395,20 @@ describe('computers', () => {
     }
     expect(hits).toBe(0);
   });
+
+  it('clear every jump however slow they are: easy computers at 50cc used to fall into Garage for ever', () => {
+    for (const id of ['desk', 'garage']) {
+      const race = new Race({ track: getTrack(id), racers: cpus(), laps: 1, cc: 50, items: 'off', difficulty: 'easy', seed: 4 });
+      let falls = 0;
+      while (!race.karts.every((k) => k.finished) && race.time < 120) {
+        race.step([]);
+        falls += race.events.filter((e) => e.t === 'fall').length;
+        race.events.length = 0;
+      }
+      expect(race.karts.every((k) => k.finished), id).toBe(true);
+      expect(falls, `${id} falls`).toBeLessThan(4);
+    }
+  });
 });
 
 describe('kart stats', () => {
